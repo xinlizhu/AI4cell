@@ -20,6 +20,7 @@ export class ChannelView {
         this.availableGenes = new Set();
         this.currentHeatmapData = null;
         this.sortByNode = null; // 排序基准节点
+        this.sortDirection = 'desc';
         
         // 细胞类型颜色映射
         this.cellTypeColors = {
@@ -44,7 +45,8 @@ export class ChannelView {
 
     updateSVGHeight(height) {
         if (this.svg) {
-            this.svg.attr('height', height);
+            this.svg.attr('height', height)
+                .attr('viewBox', `0 0 ${this.width} ${height}`);
         }
     }
 
@@ -57,8 +59,7 @@ export class ChannelView {
 
         // 创建滚动容器
         this.scrollContainer = this.container.append('div')
-            .style('width', this.width + 'px')
-            .style('height', (this.height - 78) + 'px') // 减少控制台占用空间
+            .attr('class', 'channel-scroll-container')
             .style('overflow-y', 'auto')
             .style('overflow-x', 'hidden')
             .style('border', 'none') /* 移除边框，减少视觉噪音 */
@@ -67,7 +68,9 @@ export class ChannelView {
 
         // 在滚动容器内创建SVG
         this.svg = this.scrollContainer.append('svg')
-            .attr('width', this.width)
+            .attr('width', '100%')
+            .style('height', 'auto')
+            .style('display', 'block')
             .style('background-color', 'transparent'); /* 透明背景，与容器颜色保持一致 */
         
         // 初始时设置一个默认高度
@@ -403,26 +406,7 @@ export class ChannelView {
             .attr('value', 'all')
             .text('all');
 
-        // 第二行：排序选择
-        const row2 = controlPanel.append('div')
-            .attr('class', 'control-row');
-
-        row2.append('span')
-            .attr('class', 'control-label')
-            .text('Rank:');
-
-        this.sortNodeSelect = row2.append('select')
-            .attr('class', 'sort-node-select')
-            .on('change', (event) => {
-                this.sortByNode = event.target.value === 'default' ? null : event.target.value;
-                this.applyFilters();
-            });
-
-        // 默认排序选项
-        this.sortNodeSelect.append('option')
-            .attr('value', 'default')
-            .text('default');
-
+        // Sorting is performed directly on the heatmap column headers.
         // 第三行：通道数量选择和清除按钮
         const row3 = controlPanel.append('div')
             .attr('class', 'control-row');
@@ -490,17 +474,7 @@ export class ChannelView {
     }
 
     updateSortNodeOptions(nodes) {
-        if (!this.sortNodeSelect) return;
-        
-        // 清除旧选项（保留“默认排序”）
-        this.sortNodeSelect.selectAll('option:not([value="default"])').remove();
-
-        // 添加节点选项
-        nodes.forEach(node => {
-            this.sortNodeSelect.append('option')
-                .attr('value', node)
-                .text(node.length > 16 ? node.substring(0, 15) + '...' : node);
-        });
+        if (!nodes.includes(this.sortByNode)) this.sortByNode = null;
     }
 
     filterChannelsByGene(channels) {
@@ -532,7 +506,7 @@ export class ChannelView {
                 (channelDataB.intensities[this.sortByNode] || 0) : 
                 (channelDataB?.[this.sortByNode] || 0);
                 
-            return intensityB - intensityA; // 降序排列
+            return this.sortDirection === 'asc' ? intensityA - intensityB : intensityB - intensityA;
         });
     }
 
@@ -570,10 +544,7 @@ export class ChannelView {
             this.geneSelect.selectAll('option:not([value="all"])').remove();
         }
         
-        if (this.sortNodeSelect) {
-            this.sortNodeSelect.property('value', 'default');
-            this.sortNodeSelect.selectAll('option:not([value="default"])').remove();
-        }
+        this.updateSortNodeOptions([]);
 
         // 显示初始状态
         this.showEmptyState();
@@ -911,7 +882,7 @@ export class ChannelView {
             // 如果有多个同类型节点，显示位置信息；否则只显示类型
             const sameTypeCounts = pathCells.filter(p => p.label === cellType).length;
             const displayName = sameTypeCounts > 1 ? `${cellType}(${i+1})` : cellType;
-            return { id: nodeId, displayName: displayName };
+            return { id: nodeId, displayName: displayName, cellType };
         });
         
         return {
@@ -924,6 +895,7 @@ export class ChannelView {
 
     renderChannelHeatmap(heatmapData, pathCells) {
         // 保存当前数据用于过滤
+        if (this.currentHeatmapData !== heatmapData) this.sortByNode = null;
         this.currentHeatmapData = heatmapData;
         
         // 更新基因选项
@@ -942,6 +914,7 @@ export class ChannelView {
 
     renderFilteredHeatmap(heatmapData) {
         const { channels, nodes, intensityMap } = heatmapData;
+        this.updateSortNodeOptions(nodes);
         
         if (channels.length === 0 || nodes.length === 0) {
             // 清除现有内容
@@ -973,15 +946,19 @@ export class ChannelView {
         }
         
         // 应用排序
+        const distributionChannels = filteredChannels.slice();
         filteredChannels = this.sortChannelsByNode(filteredChannels, intensityMap, nodes);
 
         // 热图参数
-        const availableWidth = this.width - this.margin.left - this.margin.right - 80; // 减少右侧预留空间
-        const cellWidth = Math.min(Math.max(25, availableWidth / nodes.length), 40); // 增大单元格宽度范围
+        // Reserve both gene labels, the gap, and the legend within group coordinates.
+        const innerWidth = this.width - this.margin.left - this.margin.right;
+        const legendSpace = 38;
+        const availableWidth = innerWidth - 50 - 5 - 50 - 10 - legendSpace;
+        const cellWidth = availableWidth / Math.max(1, nodes.length);
         const cellHeight = 16;
         const labelWidth = 50; // 减少标签区域宽度，让图表更靠左
         const violinHeight = 160; // 增大小提琴图高度
-        const violinMargin = 40; // 增大小提琴图与热图间距
+        const violinMargin = 58; // Compact square headers above the heatmap.
         const labelHeight = 50; // 减少上方空间
         const startX = labelWidth;
         const violinY = labelHeight; // 小提琴图起始Y位置
@@ -1039,7 +1016,56 @@ export class ChannelView {
             .attr('transform', `translate(0, 0)`);
         
         // 绘制小提琴图
-        this.renderViolinPlot(heatmapGroup, nodes, intensityMap, displayChannels, startX, violinY, cellWidth, violinHeight, heatmapData.nodeDisplayNames);
+        // Distribution uses all gene-filtered channels, independently of rank and Count.
+        this.renderViolinPlot(heatmapGroup, nodes, intensityMap, distributionChannels, startX, violinY, cellWidth, violinHeight, heatmapData.nodeDisplayNames);
+
+        nodes.forEach((node, index) => {
+            const info = heatmapData.nodeDisplayNames?.find(n => n.id === node);
+            const label = info?.cellType || node.replace(/_\d+$/, '');
+            const header = heatmapGroup.append('g')
+                .attr('class', 'heatmap-column-header')
+                .attr('transform', `translate(${startX + (index + 0.5) * cellWidth}, ${startY - 6})`);
+            header.append('title').text(`${label} · Step ${index + 1}`);
+            const size = Math.max(1, cellWidth - 2);
+            const name = header.append('text').attr('text-anchor', 'middle')
+                .attr('class', 'column-name').attr('y', -28)
+                .style('font-size', `${Math.min(10, size * 0.29)}px`)
+                .text(label);
+            let shortLabel = label;
+            while (name.node().getComputedTextLength() > Math.max(1, size - 6) && shortLabel.length > 0) {
+                shortLabel = shortLabel.slice(0, -1);
+                name.text(shortLabel + '…');
+            }
+            ['asc', 'desc'].forEach((direction, directionIndex) => {
+                const active = this.sortByNode === node && this.sortDirection === direction;
+                const sort = () => {
+                    this.sortByNode = active ? null : node;
+                    this.sortDirection = direction;
+                    this.applyFilters();
+                    this.receiveGroup.selectAll('.column-sort-arrow')
+                        .filter((d, i) => i === index * 2 + directionIndex).node()?.focus();
+                };
+                const arrow = header.append('g')
+                    .attr('class', `column-sort-arrow${active ? ' is-active' : ''}`)
+                    .attr('transform', `translate(${(directionIndex - 0.5) * size / 2}, 0)`)
+                    .attr('role', 'button').attr('tabindex', 0)
+                    .attr('aria-label', `${label}, step ${index + 1}: ${direction === 'asc' ? 'ascending, low to high' : 'descending, high to low'}`)
+                    .attr('aria-pressed', String(active))
+                    .on('click', sort)
+                    .on('keydown', event => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            sort();
+                        }
+                    });
+                arrow.append('title').text(`${label} · Step ${index + 1}\n${direction === 'asc' ? '↑ Ascending: low to high' : '↓ Descending: high to low'}${active ? '\nClick again to restore default order.' : ''}`);
+                arrow.append('rect').attr('x', -size / 4).attr('y', -22)
+                    .attr('width', size / 2).attr('height', 22);
+                arrow.append('text').attr('text-anchor', 'middle').attr('y', -5)
+                    .style('font-size', `${Math.min(18, size * 0.6)}px`)
+                    .text(direction === 'asc' ? '↑' : '↓');
+            });
+        });
         
         // 绘制通道标签（行标签）- 使用两个tag形式
         displayChannels.forEach((channelKey, i) => {
@@ -1166,7 +1192,7 @@ export class ChannelView {
         });
         
         // 添加颜色图例 - 始终贴在右侧，但留出标签空间
-        const legendX = this.width - this.margin.right - 60; // 距离右边界60像素，给标签留空间
+        const legendX = innerWidth - legendSpace / 2 - 15 / 2;
         this.addHeatmapLegend(heatmapGroup, colorScale, minIntensity, maxIntensity, 
             legendX, startY);
     }
@@ -1196,27 +1222,27 @@ export class ChannelView {
         
         // 添加图例标签
         legendGroup.append('text')
-            .attr('x', legendWidth + 5)
-            .attr('y', 0)
-            .attr('dy', '0.35em')
-            .attr('font-size', '14px') /* 进一步放大字体 */
+            .attr('x', legendWidth / 2)
+            .attr('y', -9)
+            .attr('text-anchor', 'middle')
+            .attr('font-size', '12px')
             .attr('fill', '#333')
             .attr('font-weight', '700') /* 增加字重 */
             .text(maxValue.toFixed(1));
         
         legendGroup.append('text')
-            .attr('x', legendWidth + 5)
-            .attr('y', legendHeight)
-            .attr('dy', '0.35em')
-            .attr('font-size', '14px') /* 进一步放大字体 */
+            .attr('x', legendWidth / 2)
+            .attr('y', legendHeight + 16)
+            .attr('text-anchor', 'middle')
+            .attr('font-size', '12px')
             .attr('fill', '#333')
             .attr('font-weight', '700') /* 增加字重 */
             .text(minValue.toFixed(1));
         
         legendGroup.append('text')
-            .attr('x', legendWidth + 5)
-            .attr('y', legendHeight + 15)
-            .attr('dy', '0.35em')
+            .attr('x', legendWidth / 2)
+            .attr('y', legendHeight + 30)
+            .attr('text-anchor', 'middle')
             .attr('font-size', '11px') /* 放大字体 */
             .attr('fill', '#666')
             .attr('font-weight', '500')

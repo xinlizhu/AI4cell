@@ -229,9 +229,40 @@ body {
 /* 让左右两侧的最后一个大视图填满面板剩余高度，与中间视图齐平 */
 #channelViewContainer {
     flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     height: auto !important;
     min-height: 0 !important;
     max-height: none !important;
+}
+
+#channelViewContainer > .control-panel {
+    flex: 0 0 auto;
+}
+
+.heatmap-column-header .column-name { fill: #111; font-weight: 600; }
+.column-sort-arrow { cursor: pointer; outline: none; }
+/* Invisible hit areas keep the small arrows easy to click without a visible box. */
+.column-sort-arrow rect { fill: transparent; stroke: none; }
+.column-sort-arrow text {
+    fill: #aaa;
+    font-weight: 400;
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: fill 120ms, transform 120ms;
+}
+.column-sort-arrow:hover text,
+.column-sort-arrow:focus-visible text { fill: #111; transform: scale(1.08); }
+.column-sort-arrow.is-active text { fill: #111; font-weight: 600; transform: scale(1.12); }
+
+#channelViewContainer > .channel-scroll-container {
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-gutter: stable;
 }
 
 /* 固定 Neighbor Overall Communication 容器高度 400 */
