@@ -99,7 +99,16 @@ class PathPattern {
 
     render() {
         this.container.selectAll('*').remove();
-        this.container.append('h3').attr('class', 'pattern-header').text('📈 Trajectory Structure Summary');
+        const title = this.container.append('h3').attr('class', 'pattern-header')
+            .style('display', 'flex')
+            .style('align-items', 'center');
+        const icon = title.append('svg')
+            .attr('class', 'panel-icon summary-icon')
+            .attr('viewBox', '0 0 24 24')
+            .attr('aria-hidden', 'true')
+            .attr('focusable', 'false');
+        icon.append('path').attr('d', 'M3 3v18h18M7 14l4-5 4 3 6-7');
+        title.append('span').text('Trajectory Structure Summary');
         
         // 添加列标题
         const headerContainer = this.container.append('div')

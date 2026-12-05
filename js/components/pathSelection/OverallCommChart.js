@@ -185,7 +185,7 @@ export class OverallCommChart {
             .style('flex', '1')
             .style('min-width', '0');
         
-        // 添加图标和更专业的标题
+        // 图表标题
         const cellTitle = cellCountContainer.append('div')
             .style('font-size', '11px')
             .style('font-weight', '600')
@@ -194,9 +194,6 @@ export class OverallCommChart {
             .style('color', '#2c3e50')
             .style('letter-spacing', '0.3px');
         
-        cellTitle.append('span')
-            .style('margin-right', '4px')
-            .text('📍');
         cellTitle.append('span')
             .text('Population Dynamics');
 
@@ -220,9 +217,6 @@ export class OverallCommChart {
             .style('letter-spacing', '0.3px');
             
         receiveTitle.append('span')
-            .style('margin-right', '4px')
-            .text('📥');
-        receiveTitle.append('span')
             .text('Incoming Signals');
 
         this.renderCommChart(receiveContainer, receivePositions, keys, chartHeight, 'receive');
@@ -245,9 +239,6 @@ export class OverallCommChart {
             .style('letter-spacing', '0.3px');
             
         sendTitle.append('span')
-            .style('margin-right', '4px')
-            .text('📤');
-        sendTitle.append('span')
             .text('Outgoing Signals');
 
         this.renderCommChart(sendContainer, sendPositions, keys, chartHeight, 'send');
@@ -263,8 +254,8 @@ export class OverallCommChart {
         const g = svg.append('g')
             .attr('transform', `translate(${this.margin.left},${this.margin.top})`);
 
-        // 为左右边界的标签预留空间
-        const padding = 20; // 左右各预留20px
+        // 为两端的完整细胞名称预留空间。
+        const padding = 40;
         const x = d3.scaleLinear()
             .domain([0, Math.max(1, cellCountPositions.length - 1)])
             .range([padding, this.width - padding]);
@@ -342,8 +333,7 @@ export class OverallCommChart {
             .tickFormat(i => {
                 const idx = Math.round(i);
                 if (cellCountPositions[idx]) {
-                    const label = cellCountPositions[idx].label;
-                    return label.length > 7 ? label.substring(0, 7) + '...' : label;
+                    return cellCountPositions[idx].label;
                 }
                 return `${idx}`;
             });
@@ -434,8 +424,7 @@ export class OverallCommChart {
             .tickFormat(i => {
                 const idx = +i;
                 if (positions[idx]) {
-                    const label = positions[idx].label;
-                    return label.length > 7 ? label.substring(0, 7) + '...' : label;
+                    return positions[idx].label;
                 }
                 return `${idx}`;
             });

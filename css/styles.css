@@ -43,6 +43,25 @@ body {
     align-items: center;
 }
 
+/* 主视图标题使用统一的单色线框图标。 */
+.panel-icon {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+    margin-right: 7px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.panel-icon.summary-icon {
+    width: 18px;
+    height: 18px;
+    flex-basis: 18px;
+}
+
 /* 主容器，使用 flex 布局 */
 .main-container {
     display: flex;
