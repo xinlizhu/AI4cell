@@ -465,10 +465,18 @@ export class OverallCommChart {
             .on('mouseover', (event, d) => {
                 const layer = d3.select(event.target.parentNode).datum();
                 const val = +d.data[layer.key] || 0;
+                // 分母为当前节点、当前指标、同一收发方向的全部可见邻居值。
+                const total = d3.sum(keys, key => +d.data[key] || 0);
+                const share = total > 0 ? `${(val / total * 100).toFixed(1)}%` : 'N/A';
                 tip.style('opacity', 1)
-                    .style('left', (event.pageX + 10) + 'px')
-                    .style('top', (event.pageY - 24) + 'px')
-                    .html(`<strong>${layer.key}</strong><br/>${type === 'receive' ? 'Receive' : 'Send'}: ${val.toFixed(3)}`);
+                    .style('width', 'max-content')
+                    .style('max-width', 'calc(100vw - 32px)')
+                    .html(`<strong>${layer.key}</strong><br/>${type === 'receive' ? 'Receive' : 'Send'}: ${val.toFixed(3)}<br/>Share of node ${type === 'receive' ? 'incoming' : 'outgoing'} total: ${share}`);
+                const bounds = tip.node().getBoundingClientRect();
+                tip.style('left', Math.max(window.scrollX + 8,
+                    Math.min(event.pageX + 10, window.scrollX + window.innerWidth - bounds.width - 8)) + 'px')
+                    .style('top', Math.max(window.scrollY + 8,
+                        Math.min(event.pageY - 24, window.scrollY + window.innerHeight - bounds.height - 8)) + 'px');
             })
             .on('mouseout', () => tip.style('opacity', 0));
     }

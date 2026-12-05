@@ -180,8 +180,8 @@ export class ChannelView {
                         color: #2c3e50;
                     }
                     .heatmap-cell {
-                        stroke: #f8f8f8; /* 使用极淡的边框色 */
-                        stroke-width: 0.5; /* 更细的边框 */
+                        stroke: #fff;
+                        stroke-width: 0.35;
                         cursor: pointer;
                     }
                     .heatmap-cell:hover {
@@ -207,21 +207,21 @@ export class ChannelView {
                         font-weight: 600; /* 增加字重 */
                     }
                     .channel-tag {
-                        font-size: 11px; /* 放大字体 */
-                        fill: white;
+                        font-size: 9px;
+                        fill: #4b6069;
                         text-anchor: middle;
-                        font-weight: 700; /* 增加字重，提升可读性 */
+                        font-weight: 500;
                     }
                     .channel-tag-bg {
                         stroke: none;
-                        rx: 4; /* 增加圆角，更现代 */
-                        ry: 4;
+                        rx: 1;
+                        ry: 1;
                     }
                     .ligand-tag {
-                        fill: #555; /* 使用深灰色代替蓝色 */
+                        fill: #e9eef0;
                     }
                     .receptor-tag {
-                        fill: #777; /* 使用中灰色代替橙色 */
+                        fill: #e9eef0;
                     }
                     .control-panel {
                         background: #f8fafe; /* 更淡的背景 */
@@ -1006,8 +1006,8 @@ export class ChannelView {
             maxIntensity = 1;
         }
         
-        // 创建颜色比例尺 - 使用黑灰色调
-        const colorScale = d3.scaleSequential(d3.interpolateGreys)
+        // 低强度为浅蓝灰，高强度为深蓝灰；图例复用同一比例尺。
+        const colorScale = d3.scaleSequential(d3.interpolateRgb('#edf2f3', '#405a66'))
             .domain([minIntensity, maxIntensity]);
         
         // 创建热图SVG组
@@ -1112,7 +1112,7 @@ export class ChannelView {
                 .attr('width', ligandWidth)
                 .attr('height', 12)
                 .attr('rx', 2)
-                .attr('fill', '#555'); // 使用深灰色
+                .attr('fill', '#e9eef0');
             
             labelGroup.append('text')
                 .attr('class', 'channel-tag')
@@ -1121,8 +1121,8 @@ export class ChannelView {
                 .attr('dy', '0.35em')
                 .attr('text-anchor', 'middle')
                 .attr('font-size', '9px')
-                .attr('fill', 'white')
-                .attr('font-weight', 'bold')
+                .attr('fill', '#4b6069')
+                .attr('font-weight', '500')
                 .text(ligandText);
             
             // 受体标签（热图右侧）
@@ -1134,7 +1134,7 @@ export class ChannelView {
                 .attr('width', receptorWidth)
                 .attr('height', 12)
                 .attr('rx', 2)
-                .attr('fill', '#777'); // 使用中灰色
+                .attr('fill', '#e9eef0');
             
             labelGroup.append('text')
                 .attr('class', 'channel-tag')
@@ -1143,8 +1143,8 @@ export class ChannelView {
                 .attr('dy', '0.35em')
                 .attr('text-anchor', 'middle')
                 .attr('font-size', '9px')
-                .attr('fill', 'white')
-                .attr('font-weight', 'bold')
+                .attr('fill', '#4b6069')
+                .attr('font-weight', '500')
                 .text(receptorText);
         });
         
@@ -1162,7 +1162,9 @@ export class ChannelView {
                     .attr('y', startY + rowIndex * cellHeight)
                     .attr('width', cellWidth)
                     .attr('height', cellHeight)
-                    .attr('fill', intensity > 0 ? colorScale(intensity) : '#fafafa') /* 更淡的空值颜色 */
+                    .attr('fill', intensity > 0 ? colorScale(intensity) : '#fafcfc')
+                    .attr('stroke', '#fff')
+                    .attr('stroke-width', 0.35)
                     .on('mouseover', function(event) {
                         // 显示tooltip
                         d3.select('body').selectAll('.heatmap-tooltip').remove();
@@ -1309,8 +1311,8 @@ export class ChannelView {
 
         // 创建热图标题
         const titleText = communicationType === 'receive' 
-            ? `Receive Channels: → ${targetNeighbor} (${pathCells.length} nodes)`
-            : `Send Channels: ${targetNeighbor} → (${pathCells.length} nodes)`;
+            ? `Receive from ${targetNeighbor} (${pathCells.length} nodes)`
+            : `Send to ${targetNeighbor} (${pathCells.length} nodes)`;
             
         this.receiveGroup.append('text')
             .attr('x', (this.width - this.margin.left - this.margin.right) / 2)
@@ -1370,8 +1372,8 @@ export class ChannelView {
                 for (const neighborCell of neighborCells) {
                     const channelData = await this.loadAndMergeChannelData(subTypes, neighborCell, totalCellCount);
                     
-                    // 根据通信类型选择对应的数据
-                    const selectedChannels = communicationType === 'receive' ? channelData.send : channelData.receive;
+                    // CSV 的方向以中心（目标）细胞为准，与内弧接收、外弧发送一致。
+                    const selectedChannels = communicationType === 'receive' ? channelData.receive : channelData.send;
                     
                     console.log(`Channel data for ${nodeId} -> ${neighborCell}:`, selectedChannels.length, 'channels');
                     

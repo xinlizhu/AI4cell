@@ -446,7 +446,7 @@ class PathPattern {
         if (!Number.isFinite(value)) return '0';
         return Number.isInteger(value)
             ? String(value)
-            : value.toFixed(2).replace(/\.?0+$/, '');
+            : value.toFixed(1);
     }
 
     triggerPatternSelection(startCell, endCell) {
