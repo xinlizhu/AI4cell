@@ -443,10 +443,7 @@ class PathPattern {
     }
 
     formatPathMetric(value) {
-        if (!Number.isFinite(value)) return '0';
-        return Number.isInteger(value)
-            ? String(value)
-            : value.toFixed(1);
+        return (Number.isFinite(value) ? value : 0).toFixed(2);
     }
 
     triggerPatternSelection(startCell, endCell) {
