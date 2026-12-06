@@ -358,7 +358,8 @@ export class OverallCommChart {
             .attr('transform', 'rotate(0)'); // 水平显示文本
 
         // Y轴
-        const yAxis = d3.axisLeft(y).ticks(3);
+        const yAxis = d3.axisLeft(y).ticks(3)
+            .tickFormat(d => d3.format(Number.isInteger(d) ? ',d' : ',.2f')(d));
         g.append('g')
             .call(yAxis)
             .selectAll('text')
@@ -441,7 +442,9 @@ export class OverallCommChart {
         // 使用紧凑数值格式，避免较大或较小的数值超出左侧边距。
         g.append('g')
             .attr('class', 'comm-y-axis')
-            .call(d3.axisLeft(y).ticks(4, '~s').tickSizeOuter(0))
+            .call(d3.axisLeft(y).ticks(4)
+                .tickFormat(d3.formatPrefix('.2f', maxTotal))
+                .tickSizeOuter(0))
             .selectAll('text')
             .style('font-size', '8px');
 
@@ -467,11 +470,11 @@ export class OverallCommChart {
                 const val = +d.data[layer.key] || 0;
                 // 分母为当前节点、当前指标、同一收发方向的全部可见邻居值。
                 const total = d3.sum(keys, key => +d.data[key] || 0);
-                const share = total > 0 ? `${(val / total * 100).toFixed(1)}%` : 'N/A';
+                const share = total > 0 ? `${(val / total * 100).toFixed(2)}%` : 'N/A';
                 tip.style('opacity', 1)
                     .style('width', 'max-content')
                     .style('max-width', 'calc(100vw - 32px)')
-                    .html(`<strong>${layer.key}</strong><br/>${type === 'receive' ? 'Receive' : 'Send'}: ${val.toFixed(3)}<br/>Share of node ${type === 'receive' ? 'incoming' : 'outgoing'} total: ${share}`);
+                    .html(`<strong>${layer.key}</strong><br/>${type === 'receive' ? 'Receive' : 'Send'}: ${val.toFixed(2)}<br/>Share of node ${type === 'receive' ? 'incoming' : 'outgoing'} total: ${share}`);
                 const bounds = tip.node().getBoundingClientRect();
                 tip.style('left', Math.max(window.scrollX + 8,
                     Math.min(event.pageX + 10, window.scrollX + window.innerWidth - bounds.width - 8)) + 'px')

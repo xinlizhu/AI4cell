@@ -1,4 +1,4 @@
-import { LineageChart } from './LineageChart.js';
+import { LineageChart } from './LineageChart.js?v=20261206-decimals2';
 import { extractCellType as pvExtractType } from './PathView.js';
 
 class LineageVis {

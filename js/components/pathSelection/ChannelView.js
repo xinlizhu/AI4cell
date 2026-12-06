@@ -1230,7 +1230,7 @@ export class ChannelView {
             .attr('font-size', '12px')
             .attr('fill', '#333')
             .attr('font-weight', '700') /* 增加字重 */
-            .text(maxValue.toFixed(1));
+            .text(maxValue.toFixed(2));
         
         legendGroup.append('text')
             .attr('x', legendWidth / 2)
@@ -1239,7 +1239,7 @@ export class ChannelView {
             .attr('font-size', '12px')
             .attr('fill', '#333')
             .attr('font-weight', '700') /* 增加字重 */
-            .text(minValue.toFixed(1));
+            .text(minValue.toFixed(2));
         
         legendGroup.append('text')
             .attr('x', legendWidth / 2)
@@ -1670,7 +1670,7 @@ export class ChannelView {
         // 添加Y轴
         const yAxis = d3.axisLeft(yScale)
             .ticks(5)
-            .tickFormat(d => d.toFixed(1));
+            .tickFormat(d => d.toFixed(2));
 
         violinGroup.append('g')
             .attr('transform', `translate(${violinStartX - 8}, 0)`) // 使用小提琴图的起始位置

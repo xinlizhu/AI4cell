@@ -115,7 +115,7 @@ class CellSelectionTest {
 
         row1.append('div')
             .attr('class', 'cell-percentage')
-            .text(d => `${(d.ratio * 100).toFixed(1)}%`);
+            .text(d => `${(d.ratio * 100).toFixed(2)}%`);
 
         const row2 = itemsUpdate.append('div')
             .attr('class', 'cell-row2');

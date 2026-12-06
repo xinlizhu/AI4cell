@@ -753,7 +753,7 @@ export class LineageChart {
 
         if (data.hasComm) {
             const intensity = type === '发送' ? data.sendIntensity : data.receiveIntensity;
-            content += `<hr style="margin: 4px 0; border-color: #555;">${type === '发送' ? 'Send' : 'Receive'} Intensity: ${intensity.toFixed(3)}`;
+            content += `<hr style="margin: 4px 0; border-color: #555;">${type === '发送' ? 'Send' : 'Receive'} Intensity: ${intensity.toFixed(2)}`;
         } else {
             content += `<hr style="margin: 4px 0; border-color: #555;">No communication data`;
         }
