@@ -105,7 +105,7 @@ export class OverallCommChart {
         window.__overallCommCharts.push(this);
         // 记录最近一次 render 的点击回调，便于广播时复用
         this._onClick = null;
-    this.margin = { top: 10, right: 10, bottom: 30, left: 40 };
+    this.margin = { top: 18, right: 16, bottom: 56, left: 58 };
     // 宽度改为在 render 时根据父容器自动计算；先设一个基准
     this.baseWidth = 500;
     this.width = null; // 延迟计算
@@ -174,7 +174,7 @@ export class OverallCommChart {
         this.width = containerWidth - this.margin.left - this.margin.right - 10; // 减去padding
 
         // 创建三个图表容器，横向排列
-        const chartHeight = 200; // 增加图表高度以更好地利用容器空间
+        const chartHeight = 230; // 增加图表高度以更好地利用容器空间
         
         // 1. 细胞总数图
         const cellCountContainer = container.append('div')
@@ -187,7 +187,7 @@ export class OverallCommChart {
         
         // 图表标题
         const cellTitle = cellCountContainer.append('div')
-            .style('font-size', '11px')
+            .style('font-size', '14px')
             .style('font-weight', '600')
             .style('margin-bottom', '6px')
             .style('text-align', 'center')
@@ -209,7 +209,7 @@ export class OverallCommChart {
             .style('min-width', '0');
             
         const receiveTitle = receiveContainer.append('div')
-            .style('font-size', '11px')
+            .style('font-size', '14px')
             .style('font-weight', '600')
             .style('margin-bottom', '6px')
             .style('text-align', 'center')
@@ -231,7 +231,7 @@ export class OverallCommChart {
             .style('min-width', '0');
             
         const sendTitle = sendContainer.append('div')
-            .style('font-size', '11px')
+            .style('font-size', '14px')
             .style('font-weight', '600')
             .style('margin-bottom', '6px')
             .style('text-align', 'center')
@@ -312,7 +312,7 @@ export class OverallCommChart {
                 }
             })
             .attr('text-anchor', 'middle')
-            .attr('font-size', '8px') // 稍微减小字体避免拥挤
+            .attr('font-size', '12px') // 稍微减小字体避免拥挤
             .attr('font-weight', '600')
             .attr('fill', d => {
                 const yPos = y(d.totalCells);
@@ -353,9 +353,16 @@ export class OverallCommChart {
             .attr('d', `M0,0H${this.width}`);
 
         xAxisG.selectAll('text')
-            .style('font-size', '8px')
+            .style('font-size', '12px')
             .attr('text-anchor', 'middle')
-            .attr('transform', 'rotate(0)'); // 水平显示文本
+            .call(selection => {
+                selection.each(function() {
+                    const text = d3.select(this);
+                    const words = text.text().split(/\s+/);
+                    text.text(null);
+                    words.forEach((word, i) => text.append('tspan').attr('x', 0).attr('dy', i ? '1.1em' : '0.8em').text(word));
+                });
+            });
 
         // Y轴
         const yAxis = d3.axisLeft(y).ticks(3)
@@ -363,7 +370,7 @@ export class OverallCommChart {
         g.append('g')
             .call(yAxis)
             .selectAll('text')
-            .style('font-size', '8px');
+            .style('font-size', '12px');
     }
 
     renderCommChart(container, positions, keys, height, type) {
@@ -434,9 +441,16 @@ export class OverallCommChart {
             .attr('transform', `translate(0,${height - this.margin.top - this.margin.bottom})`)
             .call(xAxis)
             .selectAll('text')
-            .style('font-size', '7px')
+            .style('font-size', '12px')
             .attr('text-anchor', 'middle')
-            .attr('transform', 'rotate(0)'); // 水平显示文本
+            .call(selection => {
+                selection.each(function() {
+                    const text = d3.select(this);
+                    const words = text.text().split(/\s+/);
+                    text.text(null);
+                    words.forEach((word, i) => text.append('tspan').attr('x', 0).attr('dy', i ? '1.1em' : '0.8em').text(word));
+                });
+            });
 
         // Y轴与堆叠柱共用比例尺，随当前通信指标更新。
         // 使用紧凑数值格式，避免较大或较小的数值超出左侧边距。
@@ -446,7 +460,7 @@ export class OverallCommChart {
                 .tickFormat(d3.formatPrefix('.2f', maxTotal))
                 .tickSizeOuter(0))
             .selectAll('text')
-            .style('font-size', '8px');
+            .style('font-size', '12px');
 
         // 工具提示
         const tooltip = d3.select('body').select('.overall-stacked-tooltip');
@@ -459,7 +473,7 @@ export class OverallCommChart {
             .style('color', '#fff')
             .style('padding', '6px 8px')
             .style('border-radius', '0px')
-            .style('font-size', '11px')
+            .style('font-size', '14px')
           : tooltip;
 
         // 悬浮交互 - 修改为适配柱状图

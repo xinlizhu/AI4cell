@@ -859,6 +859,7 @@ export class ChannelView {
                         
                         if (!channelIntensityMap.has(channelKey)) {
                             channelIntensityMap.set(channelKey, {
+                                channel: channel.channel,
                                 targetGene: channel.targetGene,
                                 neighborGene: channel.neighborGene,
                                 intensities: {}
@@ -891,6 +892,25 @@ export class ChannelView {
             nodeDisplayNames: nodeColumns, // 用于显示的名称映射
             intensityMap: channelIntensityMap
         };
+    }
+
+    getFullChannelLabels(data = {}) {
+        let left = data.targetGene || '';
+        let right = data.neighborGene || '';
+        const channel = data.channel || '';
+        // CSV gene fields can abbreviate complexes as "integrin"; the channel retains the full name.
+        if (left && right && channel) {
+            if (channel.startsWith(left + '_') && channel.slice(left.length + 1).startsWith(right)) {
+                right = channel.slice(left.length + 1);
+            } else if (channel.endsWith('_' + left) && channel.slice(0, -left.length - 1).startsWith(right)) {
+                right = channel.slice(0, -left.length - 1);
+            } else if (channel.startsWith(right + '_') && channel.slice(right.length + 1).startsWith(left)) {
+                left = channel.slice(right.length + 1);
+            } else if (channel.endsWith('_' + right) && channel.slice(0, -right.length - 1).startsWith(left)) {
+                left = channel.slice(0, -right.length - 1);
+            }
+        }
+        return { left, right };
     }
 
     renderChannelHeatmap(heatmapData, pathCells) {
@@ -953,13 +973,45 @@ export class ChannelView {
         // Reserve both gene labels, the gap, and the legend within group coordinates.
         const innerWidth = this.width - this.margin.left - this.margin.right;
         const legendSpace = 38;
-        const availableWidth = innerWidth - 50 - 5 - 50 - 10 - legendSpace;
+        const labelWidth = 50;
+        const availableWidth = innerWidth - labelWidth * 2 - 5 - 10 - legendSpace;
         const cellWidth = availableWidth / Math.max(1, nodes.length);
-        const cellHeight = 16;
-        const labelWidth = 50; // 减少标签区域宽度，让图表更靠左
+        // Keep the original heatmap width; grow labels vertically instead of squeezing columns.
+        const measure = document.createElement('canvas').getContext('2d');
+        measure.font = `500 10px ${getComputedStyle(this.svg.node()).fontFamily}`;
+        const wrappedLabels = new Map();
+        const wrapLabel = text => {
+            const value = String(text);
+            if (wrappedLabels.has(value)) return wrappedLabels.get(value);
+            const lines = [];
+            let remaining = value;
+            while (remaining) {
+                let count = 1;
+                while (count < remaining.length && measure.measureText(remaining.slice(0, count + 1)).width <= labelWidth - 6) count++;
+                if (count < remaining.length) {
+                    const boundary = remaining.slice(0, count).lastIndexOf('_');
+                    if (boundary >= 0) count = boundary + 1;
+                }
+                lines.push(remaining.slice(0, count));
+                remaining = remaining.slice(count);
+            }
+            if (!lines.length) lines.push('');
+            wrappedLabels.set(value, lines);
+            return lines;
+        };
+        const labels = new Map(filteredChannels.slice(0, this.channelDisplayCount)
+            .map(key => [key, this.getFullChannelLabels(intensityMap.get(key))]));
+        const lineCount = Math.max(1, ...Array.from(labels.values(), names => Math.max(wrapLabel(names.left).length, wrapLabel(names.right).length)));
+        const cellHeight = Math.max(18, lineCount * 12 + 6);
         const violinHeight = 160; // 增大小提琴图高度
         const violinMargin = 58; // Compact square headers above the heatmap.
-        const labelHeight = 50; // 减少上方空间
+        const pathMeasure = this.createColoredPathDisplay(heatmapData.nodeDisplayNames || []);
+        pathMeasure.style.width = `${this.width - 100}px`;
+        pathMeasure.style.position = 'absolute';
+        pathMeasure.style.visibility = 'hidden';
+        this.container.node().appendChild(pathMeasure);
+        const labelHeight = Math.max(65, pathMeasure.offsetHeight + 45);
+        pathMeasure.remove();
         const startX = labelWidth;
         const violinY = labelHeight; // 小提琴图起始Y位置
         const startY = violinY + violinHeight + violinMargin; // 热图起始Y位置（在小提琴图下方）
@@ -1096,21 +1148,22 @@ export class ChannelView {
                 .attr('transform', `translate(0, ${yPos})`); // 从左边开始布局
             
             // 重新计算标签布局
-            const ligandText = ligand.length > 7 ? ligand.substring(0, 6) + '...' : ligand;
-            const receptorText = receptor.length > 7 ? receptor.substring(0, 6) + '...' : receptor;
+            const fullNames = labels.get(channelKey);
+            const ligandText = fullNames?.left || ligand;
+            const receptorText = fullNames?.right || receptor;
             
             // 使用固定宽度确保所有标签对齐
-            const ligandWidth = 50;  // 减少配体标签宽度
-            const receptorWidth = 50; // 减少受体标签宽度
+            const ligandWidth = labelWidth;
+            const receptorWidth = labelWidth;
             
             // 配体标签（左侧）
             const ligandX = 0; // 标签右边缘与热图起点对齐，避免被单元格覆盖
             labelGroup.append('rect')
                 .attr('class', 'channel-tag-bg ligand-tag')
                 .attr('x', ligandX)
-                .attr('y', -6)
+                .attr('y', -cellHeight / 2 + 1)
                 .attr('width', ligandWidth)
-                .attr('height', 12)
+                .attr('height', cellHeight - 2)
                 .attr('rx', 2)
                 .attr('fill', '#e9eef0');
             
@@ -1123,16 +1176,22 @@ export class ChannelView {
                 .attr('font-size', '9px')
                 .attr('fill', '#4b6069')
                 .attr('font-weight', '500')
-                .text(ligandText);
+                .call(text => {
+                    const lines = wrapLabel(ligandText);
+                    text.style('font-size', '10px').attr('dy', null);
+                    text.append('title').text(ligandText);
+                    lines.forEach((line, i) => text.append('tspan').attr('x', ligandX + ligandWidth / 2)
+                        .attr('y', (i - (lines.length - 1) / 2) * 12 + 3).text(line));
+                });
             
             // 受体标签（热图右侧）
             const receptorX = startX + nodes.length * cellWidth + 5; // 紧跟热图右边
             labelGroup.append('rect')
                 .attr('class', 'channel-tag-bg receptor-tag')
                 .attr('x', receptorX)
-                .attr('y', -6)
+                .attr('y', -cellHeight / 2 + 1)
                 .attr('width', receptorWidth)
-                .attr('height', 12)
+                .attr('height', cellHeight - 2)
                 .attr('rx', 2)
                 .attr('fill', '#e9eef0');
             
@@ -1145,7 +1204,13 @@ export class ChannelView {
                 .attr('font-size', '9px')
                 .attr('fill', '#4b6069')
                 .attr('font-weight', '500')
-                .text(receptorText);
+                .call(text => {
+                    const lines = wrapLabel(receptorText);
+                    text.style('font-size', '10px').attr('dy', null);
+                    text.append('title').text(receptorText);
+                    lines.forEach((line, i) => text.append('tspan').attr('x', receptorX + receptorWidth / 2)
+                        .attr('y', (i - (lines.length - 1) / 2) * 12 + 3).text(line));
+                });
         });
         
         // 绘制热图单元格
@@ -1383,6 +1448,7 @@ export class ChannelView {
                         
                         if (!channelIntensityMap.has(channelKey)) {
                             channelIntensityMap.set(channelKey, {
+                                channel: channel.channel,
                                 targetGene: channel.targetGene,
                                 neighborGene: channel.neighborGene,
                                 intensities: {}
@@ -1464,8 +1530,8 @@ export class ChannelView {
             // 创建颜色指示器
             const colorIndicator = document.createElement('span');
             colorIndicator.style.display = 'inline-block';
-            colorIndicator.style.width = '8px';
-            colorIndicator.style.height = '8px';
+            colorIndicator.style.width = '10px';
+            colorIndicator.style.height = '10px';
             colorIndicator.style.backgroundColor = color;
             colorIndicator.style.borderRadius = '50%';
             colorIndicator.style.marginRight = '2px';
@@ -1475,7 +1541,7 @@ export class ChannelView {
             // 创建文本标签
             const textLabel = document.createElement('span');
             textLabel.textContent = cellType;
-            textLabel.style.fontSize = '10px';
+            textLabel.style.fontSize = '13px';
             textLabel.style.fontWeight = '500';
             textLabel.style.whiteSpace = 'nowrap';
             textLabel.style.flexShrink = '0'; // 防止缩小
@@ -1497,7 +1563,7 @@ export class ChannelView {
                 arrow.textContent = '→';
                 arrow.style.margin = '0 3px';
                 arrow.style.color = '#666';
-                arrow.style.fontSize = '9px';
+                arrow.style.fontSize = '12px';
                 arrow.style.flexShrink = '0'; // 防止缩小
                 arrow.style.marginBottom = '2px'; // 行间距
                 pathContainer.appendChild(arrow);
@@ -1539,13 +1605,13 @@ export class ChannelView {
         if (nodeDisplayNames && nodeDisplayNames.length > 0) {
             const pathInfoGroup = violinGroup.append('g')
                 .attr('class', 'violin-path-info')
-                .attr('transform', `translate(20, ${violinY - 35})`); // 更靠左，增加上方空间
+                .attr('transform', 'translate(20, 18)');
 
             // 添加Path标签
             pathInfoGroup.append('text')
                 .attr('x', 0)
                 .attr('y', 0)
-                .style('font-size', '10px')
+                .style('font-size', '13px')
                 .style('fill', '#64748b')
                 .style('font-weight', 'bold')
                 .text('Path: ');
@@ -1553,10 +1619,10 @@ export class ChannelView {
             // 创建包含路径的foreignObject，支持换行
             const pathDisplay = this.createColoredPathDisplay(nodeDisplayNames);
             const foreignObject = pathInfoGroup.append('foreignObject')
-                .attr('x', 30)
-                .attr('y', -8) // 调整Y位置对齐文字
-                .attr('width', this.width - 80) // 增加可用宽度
-                .attr('height', 30); // 增加高度支持两行
+                .attr('x', 40)
+                .attr('y', -12)
+                .attr('width', this.width - 100)
+                .attr('height', violinY - 35);
             
             // 设置容器样式支持换行
             const container = document.createElement('div');
