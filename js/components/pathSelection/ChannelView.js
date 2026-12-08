@@ -1748,7 +1748,7 @@ export class ChannelView {
 
         // 添加Y轴标签 - 增加左侧距离避免遮挡
         violinGroup.append('text')
-            .attr('transform', `translate(${violinStartX - 45}, ${violinY + violinHeight/2}) rotate(-90)`) // 从-25增加到-45
+            .attr('transform', `translate(${violinStartX - 62}, ${violinY + violinHeight/2}) rotate(-90)`) // Leave a clear gap between the title and two-decimal tick labels.
             .attr('text-anchor', 'middle')
             .attr('font-size', '12px')
             .attr('font-weight', '600')

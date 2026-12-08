@@ -267,7 +267,7 @@ class NeighborDetailsPanel {
                     .style('background','rgba(255,85,85,0.1)')
                     .style('color','#ff5555');
             })
-            .on('click', () => wrap.remove());
+            .on('click', () => { wrap.remove(); OverallCommChart.refreshVisible(); });
 
         const chartId = `neighbor-overall-${Date.now()}-${Math.floor(Math.random()*1e6)}`;
         wrap.append('div').attr('id', chartId).style('width','100%');

@@ -1,6 +1,20 @@
 import { CellLocation } from './CellLocation.js';
 
 export class LineageChart {
+    static getArcSettings() {
+        if (!window.lineageArcSettings) {
+            const settings = { outer: 33, inner: 33, minimum: 3, exponent: .7 };
+            try {
+                const saved = JSON.parse(window.localStorage?.getItem('ecocell.arcSettings') || '{}');
+                for (const [key, lo, hi] of [['outer',10,50],['inner',10,50],['minimum',0,10],['exponent',.3,3]]) {
+                    if (Number.isFinite(saved[key])) settings[key] = Math.max(lo, Math.min(hi, saved[key]));
+                }
+            } catch (_) { /* storage is optional */ }
+            window.lineageArcSettings = settings;
+        }
+        return window.lineageArcSettings;
+    }
+
     constructor(containerId, cellName, detailedPaths = null, pathIndex = null) {
         this.containerId = containerId;
         this.cellName = cellName;
@@ -18,8 +32,8 @@ export class LineageChart {
     this.baseRadius = 60 * this.scaleFactor;
     this.minInnerRadius = 45 * this.scaleFactor;
     this.maxOuterRadius = 75 * this.scaleFactor;
-    this.maxInnerExtension = this.baseRadius - this.minInnerRadius; // 厚度同步放大
-    this.maxOuterExtension = this.maxOuterRadius - this.baseRadius;
+    this.maxInnerExtension = 24; // modest inward cap preserves the tissue map
+    this.maxOuterExtension = 30; // only extreme values approach the cap
     this.width = 180 * this.scaleFactor;
     this.height = 180 * this.scaleFactor;
         this.centerX = this.width / 2;
@@ -70,6 +84,7 @@ export class LineageChart {
         this.svg = d3.select(`#${this.containerId}`)
             .append('svg')
             .attr('class', 'lineage-chart-svg')
+            .attr('viewBox', '-20 -20 400 400')
             .attr('width', this.width)
             .attr('height', this.height);
 
@@ -112,7 +127,7 @@ export class LineageChart {
         const titlePathId = `lineage-title-path-${this.containerId}`.replace(/[^a-zA-Z0-9_-]/g, '_');
         defs.append('path')
             .attr('id', titlePathId)
-            .attr('d', `M ${this.centerX - 146} ${this.centerY} A 146 146 0 0 1 ${this.centerX + 146} ${this.centerY}`)
+            .attr('d', `M ${this.centerX - 172} ${this.centerY} A 172 172 0 0 1 ${this.centerX + 172} ${this.centerY}`)
             .attr('fill', 'none');
         this.svg.append('text')
             .attr('class', 'lineage-chart-title')
@@ -349,9 +364,7 @@ export class LineageChart {
     // 缓存用于指标切换
 
     // 根据当前指标模式选择数值字段
-    const metricFields = this._resolveMetricFields(totalData, this.metricMode);
-    const maxSendIntensity = metricFields.maxSend;
-    const maxReceiveIntensity = metricFields.maxReceive;
+    // Shared thickness is assigned after rendering.
 
     let tempData = [];
     neighborCells.forEach(cellInfo => {
@@ -366,8 +379,8 @@ export class LineageChart {
                     cellNum: cellInfo.cell_num,
                     proportion: proportion,
                     arcLength: 2 * Math.PI * proportion,
-                    sendExtension: (mVals.send / maxSendIntensity) * this.maxOuterExtension,
-                    receiveExtension: (mVals.receive / maxReceiveIntensity) * this.maxInnerExtension,
+                    sendExtension: 0,
+                    receiveExtension: 0,
                     sendIntensity: mVals.send,
                     receiveIntensity: mVals.receive,
                     totalIntensity: commData.通讯总强度,
@@ -528,7 +541,7 @@ export class LineageChart {
             }
         });
 
-    // 初次绘制后，广播统一缩放（按模式全局 P5–P99 + γ=2）
+    // Use shared maxima across the visible tree; do not normalize each glyph independently.
     this.broadcastGlobalRecompute();
         // 绘制全局空缺指示（可选）暂不绘制实际空缺弧，只保留留白
     }
@@ -574,69 +587,42 @@ export class LineageChart {
         this.broadcastGlobalRecompute();
     }
 
-    // 计算全局范围并对所有实例应用统一尺度（P5–P99 + γ=2）
+    // Shared direction-specific maxima per metric over currently mounted glyphs.
     broadcastGlobalRecompute() {
-        if (!window.__lineageCharts) return;
-        if (!window.__lineageGlobalRangeByMode) window.__lineageGlobalRangeByMode = {};
-        const mode = this.metricMode || window.lineageMetricMode || '总强度';
-        // 汇总所有实例的本地范围，更新按模式的全局范围
-        let aggLow = Infinity, aggHigh = 0;
-        window.__lineageCharts.forEach(ch => {
-            if (!ch.data) return;
-            const r = ch._computeLocalPercentileRange();
-            if (!r) return;
-            aggLow = Math.min(aggLow, r.low);
-            aggHigh = Math.max(aggHigh, r.high);
-        });
-        if (!(aggHigh > aggLow)) { aggLow = 0; aggHigh = 1; }
-        const prev = window.__lineageGlobalRangeByMode[mode] || { low: Infinity, high: 0 };
-        const newLow = Math.min(prev.low, aggLow);
-        const newHigh = Math.max(prev.high, aggHigh);
-        const changed = (newLow !== prev.low) || (newHigh !== prev.high);
-        window.__lineageGlobalRangeByMode[mode] = { low: newLow, high: newHigh };
-        // 按新的全局范围重绘所有实例
-        window.__lineageCharts.forEach(ch => ch.applyGlobalScaling());
+        const live = (window.__lineageCharts || []).filter(ch => ch.svg?.node()?.isConnected);
+        window.__lineageCharts = live;
+        window.__lineageGlobalRangeByMode ||= {};
+        for (const mode of new Set(live.map(ch => ch.metricMode))) {
+            const charts = live.filter(ch => ch.metricMode === mode && ch.data);
+            const data = charts.flatMap(ch => ch.data);
+            window.__lineageGlobalRangeByMode[mode] = {
+                sendMax: d3.max(data, d => Number.isFinite(d.sendIntensity) ? d.sendIntensity : 0) || 0,
+                receiveMax: d3.max(data, d => Number.isFinite(d.receiveIntensity) ? d.receiveIntensity : 0) || 0
+            };
+            charts.forEach(ch => ch.applyGlobalScaling());
+        }
     }
 
     applyGlobalScaling() {
-        // 使用“按模式”的全局百分位范围；若无则先广播计算
-        if (!window.__lineageGlobalRangeByMode) window.__lineageGlobalRangeByMode = {};
-        const mode = this.metricMode || window.lineageMetricMode || '总强度';
-        const gr = window.__lineageGlobalRangeByMode[mode];
-        if (!gr || !isFinite(gr.low) || !(gr.high > gr.low)) {
-            this.broadcastGlobalRecompute();
-            return;
-        }
-        const arc = d3.arc();
-        // P5–P99 + γ=2 映射
-        const usedLow = isFinite(gr.low) ? gr.low : 0;
-        const usedHigh = (gr.high && gr.high > gr.low) ? gr.high : (gr.low + 1);
-        const eps = 1e-9;
-        const rng = Math.max(usedHigh - usedLow, eps);
-        const gamma = 2;
-        const T = (v) => {
-            let z = ((v || 0) - usedLow) / rng;
-            if (!isFinite(z)) z = 0;
-            z = Math.max(0, Math.min(1, z));
-            return Math.pow(z, gamma);
+        const range = window.__lineageGlobalRangeByMode?.[this.metricMode];
+        if (!range) return;
+        const settings = LineageChart.getArcSettings();
+        const scale = this.svg.node().getBoundingClientRect().width / 400 || 1;
+        const thickness = (value, max, dataMax) => {
+            if (!(value > 0) || !(dataMax > 0)) return 0;
+            const min = Math.min(max, settings.minimum / scale);
+            return Math.max(min, max * Math.pow(Math.min(1, value / dataMax), settings.exponent));
         };
-        this.data && this.data.forEach(d => {
-            if (!d.hasComm) return;
-            // 统一标尺 + 百分位幂次映射
-            d.sendExtension = T(d.sendIntensity) * this.maxOuterExtension;
-            d.receiveExtension = T(d.receiveIntensity) * this.maxInnerExtension;
+        this.data?.forEach(d => {
+            d.sendExtension = thickness(d.sendIntensity, settings.outer, range.sendMax);
+            d.receiveExtension = thickness(d.receiveIntensity, settings.inner, range.receiveMax);
         });
-        // 更新路径
-        this.g.selectAll('path.receive-arc')
-            .attr('d', d => {
-                const gen = d3.arc().innerRadius(this.baseRadius - d.receiveExtension).outerRadius(this.baseRadius);
-                return gen({ startAngle: d.startAngle, endAngle: d.coloredEndAngle || d.endAngle });
-            });
-        this.g.selectAll('path.send-arc')
-            .attr('d', d => {
-                const gen = d3.arc().innerRadius(this.baseRadius).outerRadius(this.baseRadius + d.sendExtension);
-                return gen({ startAngle: d.startAngle, endAngle: d.coloredEndAngle || d.endAngle });
-            });
+        this.g.selectAll('path.receive-arc').attr('d', d => !(d.receiveIntensity > 0) ? null : d3.arc()
+            .innerRadius(this.baseRadius - d.receiveExtension).outerRadius(this.baseRadius)
+            ({startAngle:d.startAngle,endAngle:d.coloredEndAngle || d.endAngle}));
+        this.g.selectAll('path.send-arc').attr('d', d => !(d.sendIntensity > 0) ? null : d3.arc()
+            .innerRadius(this.baseRadius).outerRadius(this.baseRadius + d.sendExtension)
+            ({startAngle:d.startAngle,endAngle:d.coloredEndAngle || d.endAngle}));
     }
 
     _computeLocalPercentileRange() {

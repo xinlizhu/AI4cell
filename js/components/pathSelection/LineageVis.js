@@ -29,7 +29,7 @@ class LineageVis {
         this.layoutConfig = {
             chartWidth: 360,    // 与 LineageChart 实际 SVG 宽度一致，避免节点容器产生空白
             columnWidth: 360,
-            colGap: 320         // 加大列间距，让列间连接箭头横向拉长（纵向不动）
+            colGap: 160         // Compact spacing; fit the whole tree without stretching columns
         };
     }
 
@@ -102,9 +102,9 @@ class LineageVis {
                 .append('div')
                 .attr('class', 'lv-global-controls')
                 .style('display', 'flex')
-                .style('justify-content', 'flex-end')
+                .style('justify-content', 'flex-start')
                 .style('gap', '8px')
-                .style('margin-bottom', '8px');
+                .style('margin-bottom', '0');
 
             // 指标选择下拉框（控制 LineageChart 内外环使用哪种强度数据）
             const metricSelect = bar.append('select')
@@ -192,7 +192,58 @@ class LineageVis {
                 .text('Clear')
                 .attr('class', 'lv-clear-btn')
                 .on('click', () => this.clearLineageView());
+
         }
+    }
+
+    initializeArcControls() {
+        const settings = LineageChart.getArcSettings();
+        const panel = this.container.append('div').attr('class','arc-tuning-panel')
+            .style('padding','8px 10px').style('margin-bottom','8px')
+            .style('background','#f7f9fb').style('border','1px solid #e1e6eb')
+            .style('font-size','12px');
+        const row = panel.append('div').style('display','grid')
+            .style('grid-template-columns','repeat(4, minmax(0, 1fr))').style('gap','14px');
+        const controls = [];
+        for (const spec of [
+            {key:'outer', label:'外环上限', min:10, max:50, step:1, unit:' SVG px'},
+            {key:'inner', label:'内环上限', min:10, max:50, step:1, unit:' SVG px'},
+            {key:'minimum', label:'最低可见厚度', min:0, max:10, step:.1, unit:' 屏幕 px'},
+            {key:'exponent', label:'差异强调（1=线性比例）', min:.3, max:3, step:.1, unit:''}
+        ]) {
+            const label = row.append('label').style('display','block');
+            const title = label.append('div').style('display','flex').style('justify-content','space-between');
+            title.append('span').text(spec.label);
+            const output = title.append('output').style('font-variant-numeric','tabular-nums');
+            const slider = label.append('input').attr('type','range').attr('aria-label',spec.label)
+                .attr('min',spec.min).attr('max',spec.max).attr('step',spec.step)
+                .style('width','100%').style('accent-color','#537d95');
+            controls.push({spec,output,slider});
+            slider.on('input', event => { settings[spec.key] = +event.target.value; update(true); });
+        }
+        const footer = panel.append('div').style('display','flex').style('align-items','center').style('gap','8px');
+        footer.append('span').text('当前参数');
+        const values = footer.append('input').attr('type','text').attr('readonly',true)
+            .attr('aria-label','当前厚度参数').style('flex','1').style('min-width','0')
+            .style('font-size','12px').style('border','0').style('background','transparent');
+        footer.append('button').text('复制参数').on('click', async () => {
+            values.node().select();
+            try { await navigator.clipboard.writeText(values.property('value')); } catch (_) { /* selected for manual copy */ }
+        });
+        footer.append('button').text('恢复默认').on('click', () => {
+            Object.assign(settings,{outer:33,inner:33,minimum:3,exponent:.7}); update(true);
+        });
+        const update = (redraw) => {
+            controls.forEach(({spec,output,slider}) => {
+                slider.property('value',settings[spec.key]); output.text(settings[spec.key] + spec.unit);
+            });
+            values.property('value', 'outer=' + settings.outer + '; inner=' + settings.inner + '; min=' + settings.minimum + 'px; exponent=' + settings.exponent);
+            if (!redraw) return;
+            try { window.localStorage?.setItem('ecocell.arcSettings',JSON.stringify(settings)); } catch (_) {}
+            const charts = (window.__lineageCharts || []).filter(ch => ch.svg?.node()?.isConnected);
+            if (charts.length) charts[0].broadcastGlobalRecompute();
+        };
+        update(false);
     }
 
     registerEventListeners() {
@@ -249,7 +300,8 @@ class LineageVis {
         const zoomOuter = this.container.append('div')
             .attr('class','lineage-zoom-outer')
             .style('width','100%')
-            .style('height','600px')
+            .style('flex','1 1 0')
+            .style('min-height','0')
             .style('overflow','hidden')
             .style('position','relative')
             .style('background','#fff')
@@ -290,8 +342,8 @@ class LineageVis {
             // parent-to-child direction, including for branch connectors.
             .attr('refX', 8)
             .attr('refY', 4)
-            .attr('markerWidth', 8)
-            .attr('markerHeight', 8)
+            .attr('markerWidth', 9)
+            .attr('markerHeight', 9)
             .attr('markerUnits', 'userSpaceOnUse')
             .attr('orient', 'auto')
             .append('path')
@@ -302,8 +354,8 @@ class LineageVis {
             .attr('viewBox', '0 0 8 8')
             .attr('refX', 8)
             .attr('refY', 4)
-            .attr('markerWidth', 8)
-            .attr('markerHeight', 8)
+            .attr('markerWidth', 9)
+            .attr('markerHeight', 9)
             .attr('markerUnits', 'userSpaceOnUse')
             .attr('orient', 'auto')
             .append('path')
@@ -314,8 +366,8 @@ class LineageVis {
             .attr('viewBox', '0 0 8 8')
             .attr('refX', 8)
             .attr('refY', 4)
-            .attr('markerWidth', 8)
-            .attr('markerHeight', 8)
+            .attr('markerWidth', 9)
+            .attr('markerHeight', 9)
             .attr('markerUnits', 'userSpaceOnUse')
             .attr('orient', 'auto')
             .append('path')
@@ -594,16 +646,14 @@ class LineageVis {
     // 使用未发生 transform 的外层容器作为基准，避免平移/缩放被相互抵消
     const outer = this.container.select('.lineage-zoom-outer').node();
     const base = outer ? outer.getBoundingClientRect() : row.getBoundingClientRect();
-        const sx = row.scrollLeft; // 修正横向滚动
-        const sy = row.scrollTop;
-        const centerRight = el => {
-            const r = getRect(el);
-            return { x: (r.right - base.left) + sx, y: (r.top - base.top) + sy + r.height/2 };
+        // Anchor to the actual glyph, not a wrapper containing labels/padding.
+        const anchor = (el, right) => {
+            const svg = el.querySelector('.lc-host .lineage-chart-svg') || el.querySelector('.lineage-chart-svg') || el;
+            const r = getRect(svg);
+            return { x: (right ? r.right : r.left) - base.left, y: r.top - base.top + r.height / 2 };
         };
-        const centerLeft = el => {
-            const r = getRect(el);
-            return { x: (r.left - base.left) + sx, y: (r.top - base.top) + sy + r.height/2 };
-        };
+        const centerRight = el => anchor(el, true);
+        const centerLeft = el => anchor(el, false);
 
         const cols = [...this.branchLayout.cols.keys()].sort((a,b)=>a-b);
         const allCols = cols.map(d => this.branchLayout.cols.get(d));
@@ -628,6 +678,7 @@ class LineageVis {
             return null;
         };
 
+        const edges = [];
         cols.forEach((d, idx) => {
             const col = this.branchLayout.cols.get(d);
             if (!col) return;
@@ -640,21 +691,23 @@ class LineageVis {
                 const dst = centerLeft(node);
                 const childKey = node.getAttribute('data-key');
                 const parentKey = parent.getAttribute('data-key');
-                const pathSel = this.drawConnector(g, src, dst);
+                edges.push({src,dst,childKey,parentKey});
+            });
+        });
+        // Siblings share exactly one junction x. Sharp junctions avoid overlapping
+        // independently rounded elbows that appear as offset/doubled branches.
+        const groups = d3.group(edges, edge => edge.parentKey);
+        groups.forEach(siblings => {
+            const src = siblings[0].src;
+            const junctionX = src.x + (Math.min(...siblings.map(e => e.dst.x)) - src.x) * .7;
+            siblings.forEach(({src,dst,childKey,parentKey}) => {
+                const pathSel = this.drawConnector(g, src, dst, junctionX);
                 pathSel.attr('data-child-key', childKey || '')
-                       .attr('data-parent-key', parentKey || '')
-                       .attr('data-role','visible');
-                const dPath = pathSel.attr('d');
-                g.append('path')
-                    .attr('class','lv-connector-hit')
-                    .attr('d', dPath)
-                    .attr('fill','none')
-                    .attr('stroke','transparent')
-                    .attr('stroke-width', 14)
-                    .style('cursor','pointer')
-                    .style('pointer-events','stroke')
-                    .attr('data-child-key', childKey || '')
-                    .attr('data-parent-key', parentKey || '')
+                    .attr('data-parent-key', parentKey || '').attr('data-role','visible');
+                g.append('path').attr('class','lv-connector-hit').attr('d',pathSel.attr('d'))
+                    .attr('fill','none').attr('stroke','transparent').attr('stroke-width',14)
+                    .style('cursor','pointer').style('pointer-events','stroke')
+                    .attr('data-child-key', childKey || '').attr('data-parent-key',parentKey || '')
                     .attr('data-role','hit');
             });
         });
@@ -751,15 +804,17 @@ class LineageVis {
                 nextLeafIndex++;
             } else {
                 node.children.forEach(assignY);
-                // 父 y = 子 y 平均
-                node.y = node.children.reduce((s,c)=>s+c.y,0)/node.children.length;
+                // Align odd forks to the middle child; even forks to the middle pair.
+                const ordered = node.children.map(c => c.y).sort((a,b) => a-b);
+                const middle = Math.floor(ordered.length / 2);
+                node.y = ordered.length % 2 ? ordered[middle] : (ordered[middle-1] + ordered[middle]) / 2;
             }
         }
         assignY(virtualRoot);
         const allNodeArray = Array.from(nodeInfos.values());
         allNodeArray.forEach(n => {
-            const rect = n.el.getBoundingClientRect();
-            n.height = rect.height || 240;
+            // Layout positions are unscaled CSS coordinates.
+            n.height = n.el.offsetHeight || 360;
             n.half = n.height / 2;
         });
         const paddingTop = 30; // 视觉留白
@@ -792,67 +847,63 @@ class LineageVis {
                    .style('left','0');
             });
         });
-        requestAnimationFrame(()=>this.updateConnectors());
+        requestAnimationFrame(()=>this.fitTree());
     }
 
-    drawConnector(g, src, dst) {
-        // 计算直角弧线路径
-        const dx = dst.x - src.x;
-        const dy = dst.y - src.y;
-        
-        // 弧线半径：收紧分叉口，让连接线更像顶会风格（紧凑直角弧）
-        const radius = Math.min(Math.abs(dx) * 0.08, Math.abs(dy) * 0.08, 8);
-        
-        // 中间点的 x 坐标（水平线到垂直线的转折点）
-        const midX = src.x + dx * 0.7; // 70% 处转折
-        let pathData;
-        
-        if (dy > 0) {
-            // 向下的连接
-            if (dx > 0) {
-                // 向右下：水平线 → 向下弧 → 垂直线
-                pathData = `M${src.x},${src.y} 
-                           L${midX - radius},${src.y} 
-                           Q${midX},${src.y} ${midX},${src.y + radius}
-                           L${midX},${dst.y - radius}
-                           Q${midX},${dst.y} ${midX + radius},${dst.y}
-                           L${dst.x},${dst.y}`;
-            } else {
-                // 向左下：水平线 → 向下弧 → 垂直线
-                pathData = `M${src.x},${src.y} 
-                           L${midX + radius},${src.y} 
-                           Q${midX},${src.y} ${midX},${src.y + radius}
-                           L${midX},${dst.y - radius}
-                           Q${midX},${dst.y} ${midX - radius},${dst.y}
-                           L${dst.x},${dst.y}`;
-            }
-        } else {
-            // 向上的连接
-            if (dx > 0) {
-                // 向右上：水平线 → 向上弧 → 垂直线
-                pathData = `M${src.x},${src.y} 
-                           L${midX - radius},${src.y} 
-                           Q${midX},${src.y} ${midX},${src.y - radius}
-                           L${midX},${dst.y + radius}
-                           Q${midX},${dst.y} ${midX + radius},${dst.y}
-                           L${dst.x},${dst.y}`;
-            } else {
-                // 向左上：水平线 → 向上弧 → 垂直线
-                pathData = `M${src.x},${src.y} 
-                           L${midX + radius},${src.y} 
-                           Q${midX},${src.y} ${midX},${src.y - radius}
-                           L${midX},${dst.y + radius}
-                           Q${midX},${dst.y} ${midX - radius},${dst.y}
-                           L${dst.x},${dst.y}`;
-            }
+    fitTree() {
+        const b = this.branchLayout;
+        if (!b) return;
+        const width = b.zoomOuter.node().clientWidth, height = b.zoomOuter.node().clientHeight;
+        const n = b.cols.size;
+        const margin = 16;
+        if (width <= 2*margin || height <= 2*margin) return;
+        b.root.style('gap', `${this.layoutConfig.colGap}px`).style('width','max-content');
+        // Measure the glyphs themselves, excluding empty column/wrapper padding.
+        // Reset before measuring so repeated fits do not accumulate scale errors.
+        b.zoomInner.style('transform', 'translate(0px,0px) scale(1)');
+        const measure = () => {
+            const origin = b.zoomInner.node().getBoundingClientRect();
+            const rects = b.root.selectAll('.branch-chart .lc-host > svg').nodes()
+                .map(el => el.getBoundingClientRect()).filter(r => r.width && r.height);
+            if (!rects.length) return null;
+            const left = Math.min(...rects.map(r => r.left)) - origin.left;
+            const top = Math.min(...rects.map(r => r.top)) - origin.top;
+            return {left, top,
+                width: Math.max(...rects.map(r => r.right)) - origin.left - left,
+                height: Math.max(...rects.map(r => r.bottom)) - origin.top - top};
+        };
+        let bounds = measure();
+        if (!bounds) return;
+        // Keep glyphs round; distribute spare horizontal space between columns
+        // instead of leaving broad margins on either side of a tall tree.
+        const heightScale = Math.min(1, (height - 2*margin) / bounds.height);
+        if (n > 1) {
+            const extra = (width - 2*margin) / heightScale - bounds.width;
+            const gap = this.layoutConfig.colGap + Math.max(0, extra) / (n - 1);
+            b.root.style('gap', `${gap}px`);
+            bounds = measure();
         }
-        
+        const scale = Math.min(1, (width - 2*margin) / bounds.width, (height - 2*margin) / bounds.height);
+        if (!(scale > 0)) return;
+        const translateX = (width - bounds.width * scale) / 2 - bounds.left * scale;
+        const translateY = (height - bounds.height * scale) / 2 - bounds.top * scale;
+        this.viewState = {scale, translateX, translateY};
+        b.zoomInner.style('transform', `translate(${translateX}px,${translateY}px) scale(${scale})`);
+        (window.__lineageCharts || []).forEach(ch => ch.applyGlobalScaling());
+        this.updateConnectors();
+    }
+
+    drawConnector(g, src, dst, junctionX = src.x + (dst.x - src.x) * .7) {
+        const pathData = Math.abs(dst.y - src.y) < .01
+            ? `M${src.x},${src.y} H${dst.x}`
+            : `M${src.x},${src.y} H${junctionX} V${dst.y} H${dst.x}`;
+
         return g.append('path')
             .attr('class', 'lv-connector')
             .attr('d', pathData)
             .attr('fill', 'none')
             .attr('stroke', this.connectorColors.base)
-            .attr('stroke-width', 1.2)
+            .attr('stroke-width', 1.6)
             .attr('marker-end', 'url(#lv-arrow)')
             .attr('stroke-linecap', 'round')
             .attr('stroke-linejoin', 'round')
@@ -867,7 +918,7 @@ class LineageVis {
             const childKey = path.attr('data-child-key') || '';
             const selected = this.activeConnectorKeys.has(childKey);
             path.attr('stroke', selected ? this.connectorColors.selected : this.connectorColors.base)
-                .attr('stroke-width', selected ? 2.2 : 1.2)
+                .attr('stroke-width', selected ? 2.4 : 1.6)
                 .attr('marker-end', selected ? 'url(#lv-arrow-selected)' : 'url(#lv-arrow)');
         });
     }
@@ -890,7 +941,7 @@ class LineageVis {
                 const stroke = selected
                     ? this.connectorColors.selected
                     : (inPreview ? this.connectorColors.preview : this.connectorColors.base);
-                const width = selected || inPreview ? 2.2 : 1.2;
+                const width = selected ? 2.4 : (inPreview ? 2.0 : 1.6);
                 const marker = selected
                     ? 'url(#lv-arrow-selected)'
                     : (inPreview ? 'url(#lv-arrow-preview)' : 'url(#lv-arrow)');
@@ -1051,6 +1102,7 @@ class LineageVis {
                 this.viewState.translateY = mouseY - k * (mouseY - this.viewState.translateY);
             }
             zoomInner.style('transform', `translate(${this.viewState.translateX}px, ${this.viewState.translateY}px) scale(${this.viewState.scale})`);
+            (window.__lineageCharts || []).forEach(ch => ch.applyGlobalScaling());
             this.updateConnectors();
         });
 
@@ -1252,7 +1304,12 @@ class LineageVis {
 
     // 处理套索选择结果
     async handleLassoSelection(selectedNodes) {
-        console.log('Lasso selected nodes:', selectedNodes);
+        selectedNodes = selectedNodes.slice().sort((a,b) => a.depth-b.depth || a.key.localeCompare(b.key));
+        const tips = selectedNodes.filter(node => !selectedNodes.some(other => other !== node && other.key.startsWith(node.key + '->')));
+        if (tips.length > 1) {
+            for (const tip of tips) await this.handleLassoSelection(selectedNodes.filter(node => node === tip || tip.key.startsWith(node.key + '->')));
+            return;
+        }
         
         // 收集所有选中节点的路径和描述符
         const allSelectedPaths = [];

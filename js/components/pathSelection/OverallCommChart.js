@@ -34,12 +34,12 @@ async function computeThreeChartSeries(pathCellsOrDescriptors, neighborCells, me
         const totalsSend = {};    // { neighbor: sendVal }
         let totalCellCount = 0;   // 该位置的总细胞数
 
-        for (const sc of desc.specificCells) {
+        for (const sc of new Set(desc.specificCells)) {
             // 读取细胞总数
             const cellCsv = `./js/components/pathSelection/Every_cell_info_withKJL4/${sc}/${sc}.csv`;
             try {
                 const cellRows = await d3.csv(cellCsv, d3.autoType);
-                totalCellCount += d3.sum(cellRows, d => d.cell_num || 0);
+                totalCellCount += d3.sum(cellRows.filter(d => d.cluster_id === 'target'), d => d.cell_num || 0);
             } catch (e) {
                 console.warn('读取细胞数据失败（忽略该 specificCell）:', cellCsv, e);
             }
@@ -153,7 +153,32 @@ export class OverallCommChart {
     async render(onClick) {
         this._onClick = onClick || this._onClick;
         const mode = this.metricMode || window.__overallCommCurrentMode || window.lineageMetricMode || '总强度';
-        const { cellCountPositions, receivePositions, sendPositions, keys } = await computeThreeChartSeries(this.pathCellsOrDescriptors, this.neighborCells, mode);
+        const request = this._renderRequest = (this._renderRequest || 0) + 1;
+        const series = await computeThreeChartSeries(this.pathCellsOrDescriptors, this.neighborCells, mode);
+        if (request !== this._renderRequest || mode !== this.metricMode) return;
+        this._series = series;
+        this._seriesMode = mode;
+        OverallCommChart.refreshVisible();
+    }
+
+    static refreshVisible() {
+        const live = (window.__overallCommCharts || []).filter(ch => document.getElementById(ch.containerId));
+        window.__overallCommCharts = live;
+        for (const mode of new Set(live.map(ch => ch.metricMode))) {
+            const charts = live.filter(ch => ch._series && ch._seriesMode === mode && ch.metricMode === mode);
+            const keys = [...new Set(charts.flatMap(ch => ch._series.keys))].sort();
+            const limits = { cells: 1, receive: 1, send: 1 };
+            for (const ch of charts) {
+                limits.cells = Math.max(limits.cells, d3.max(ch._series.cellCountPositions, d => d.totalCells) || 0);
+                for (const direction of ['receive', 'send']) {
+                    limits[direction] = Math.max(limits[direction], d3.max(ch._series[`${direction}Positions`], p => d3.sum(keys, k => +p[k] || 0)) || 0);
+                }
+            }
+            for (const ch of charts) { ch._sharedLimits = limits; ch.drawSeries({...ch._series, keys}); }
+        }
+    }
+
+    drawSeries({ cellCountPositions, receivePositions, sendPositions, keys }) {
 
         const container = d3.select(`#${this.containerId}`);
         container
@@ -161,8 +186,12 @@ export class OverallCommChart {
             .style('overflow','hidden')
             .style('display', 'flex')
             .style('flex-direction', 'row')
+            .style('flex-wrap', 'wrap')
             .style('gap', '8px');
         container.selectAll('*').remove();
+        const metricLabels = {'总强度':'Total intensity','通道数':'Channel count','平均通道数':'Channels per target cell','平均通道强度':'Mean channel intensity','细胞接收强度':'Intensity per target cell','细胞平均强度':'Intensity per target cell'};
+        container.append('div').style('flex','0 0 100%').style('font-size','12px').style('color','#536171')
+            .text(`${metricLabels[this.metricMode] || this.metricMode} · Shared axes across comparison entries`);
 
         // 动态计算可用宽度
         const bboxParent = container.node().parentNode?.getBoundingClientRect?.() || { width: this.baseWidth };
@@ -242,6 +271,8 @@ export class OverallCommChart {
             .text('Outgoing Signals');
 
         this.renderCommChart(sendContainer, sendPositions, keys, chartHeight, 'send');
+        const legend = container.append('div').style('flex','0 0 100%').style('display','flex').style('flex-wrap','wrap').style('gap','6px 12px').style('font-size','11px');
+        keys.forEach(key => { const item = legend.append('span'); item.append('span').style('display','inline-block').style('width','9px').style('height','9px').style('margin-right','4px').style('background',this.typeColorMap[key] || '#888'); item.append('span').text(key); });
     }
 
     renderCellCountChart(container, cellCountPositions, height) {
@@ -260,7 +291,7 @@ export class OverallCommChart {
             .domain([0, Math.max(1, cellCountPositions.length - 1)])
             .range([padding, this.width - padding]);
 
-        const maxCellCount = d3.max(cellCountPositions, d => d.totalCells) || 1;
+        const maxCellCount = this._sharedLimits.cells;
         // 为标签留出更多空间，在最大值基础上增加10%的缓冲
         const y = d3.scaleLinear()
             .domain([0, maxCellCount * 1.1])
@@ -390,7 +421,7 @@ export class OverallCommChart {
             .padding(0.2); // 柱子之间的间距
 
         // 计算最大值
-        const maxTotal = d3.max(positions, p => d3.sum(keys, k => +p[k] || 0)) || 1;
+        const maxTotal = this._sharedLimits[type] * 1.05;
         const y = d3.scaleLinear()
             .domain([0, maxTotal])
             .range([height - this.margin.top - this.margin.bottom, 0]);

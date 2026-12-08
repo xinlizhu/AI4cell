@@ -101,15 +101,41 @@ body {
 
 /* 新增：Lineage Vis 容器的特殊样式 */
 #lineageVisContainer {
+    position: relative;
     display: flex;
-    flex-direction: column; /* 垂直排列：图表行在上方，表格在下方 */
-    gap: 10px; /* 图表行和表格之间的间距 */
-    align-items: flex-start;
-    min-height: 650px;
-    width: 1240px; /* 固定宽度，避免清空后收缩成一条 */
-    min-width: 1240px; /* 防止在 flex 收缩时变窄 */
-    overflow-x: visible; /* 外层不强制滚动，滚动交给内部 zoom 容器 */
+    flex-direction: column;
+    gap: 0;
+    align-items: stretch;
+    box-sizing: border-box;
+    height: 680px;
+    min-height: 680px;
+    width: 1270px;
+    min-width: 1270px;
+    padding: 0;
+    overflow: hidden;
 }
+
+#lineageVisContainer > .lv-global-controls {
+    position: absolute;
+    top: 8px;
+    left: 10px;
+    z-index: 5;
+    width: max-content;
+    max-width: calc(100% - 20px);
+    padding: 5px 6px;
+    box-sizing: border-box;
+    flex-wrap: wrap;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+#lineageVisContainer > .lineage-zoom-outer {
+    flex: 1 1 0;
+    min-height: 0;
+}
+
 
 /* 【新增】图表行的容器 */
 .lineage-charts-row {
