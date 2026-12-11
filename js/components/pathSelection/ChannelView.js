@@ -2,7 +2,7 @@ export class ChannelView {
     constructor(containerId) {
         this.containerId = containerId;
         this.container = d3.select(containerId);
-        this.width = 370; // 稍微增加宽度，更好利用空间
+        this.width = 490; // Match the wider gene panel, excluding its outer padding.
         this.height = 970; // 减少高度，避免过长
         this.margin = { top: 20, right: 15, bottom: 20, left: 15 }; // 减少边距，更紧凑
         
@@ -43,10 +43,11 @@ export class ChannelView {
         this.initFloatingWindowStyles();
     }
 
-    updateSVGHeight(height) {
+    updateSVGHeight(height, width = this.width) {
         if (this.svg) {
             this.svg.attr('height', height)
-                .attr('viewBox', `0 0 ${this.width} ${height}`);
+                .attr('viewBox', `0 0 ${width} ${height}`)
+                .style('min-width', width > this.width ? `${width}px` : null);
         }
     }
 
@@ -61,9 +62,9 @@ export class ChannelView {
         this.scrollContainer = this.container.append('div')
             .attr('class', 'channel-scroll-container')
             .style('overflow-y', 'auto')
-            .style('overflow-x', 'hidden')
+            .style('overflow-x', 'auto')
             .style('border', 'none') /* 移除边框，减少视觉噪音 */
-            .style('background-color', '#fbfbfb') /* 使用更淡的背景色 */
+            .style('background-color', '#fff') /* 使用更淡的背景色 */
             .style('border-radius', '6px') /* 添加轻微圆角 */;
 
         // 在滚动容器内创建SVG
@@ -207,8 +208,8 @@ export class ChannelView {
                         font-weight: 600; /* 增加字重 */
                     }
                     .channel-tag {
-                        font-size: 9px;
-                        fill: #4b6069;
+                        font-size: 12px;
+                        fill: #333;
                         text-anchor: middle;
                         font-weight: 500;
                     }
@@ -218,10 +219,10 @@ export class ChannelView {
                         ry: 1;
                     }
                     .ligand-tag {
-                        fill: #e9eef0;
+                        fill: transparent;
                     }
                     .receptor-tag {
-                        fill: #e9eef0;
+                        fill: transparent;
                     }
                     .control-panel {
                         background: #f8fafe; /* 更淡的背景 */
@@ -973,18 +974,41 @@ export class ChannelView {
 
         // 热图参数
         // Reserve both gene labels, the gap, and the legend within group coordinates.
-        const innerWidth = this.width - this.margin.left - this.margin.right;
         const legendSpace = 38;
-        const labelWidth = 50;
+        const labelWidth = 90;
+        const labelFontSize = 12;
+        const labelLineHeight = 15;
+        // Keep columns readable even when a lasso contains many nodes.
+        const innerWidth = Math.max(this.width - this.margin.left - this.margin.right,
+            labelWidth * 2 + 5 + 10 + legendSpace + nodes.length * 64);
         const availableWidth = innerWidth - labelWidth * 2 - 5 - 10 - legendSpace;
         const cellWidth = availableWidth / Math.max(1, nodes.length);
-        // Keep the original heatmap width; grow labels vertically instead of squeezing columns.
+        // Wrap full gene names within fixed label columns and grow rows to fit.
         const measure = document.createElement('canvas').getContext('2d');
-        measure.font = `500 10px ${getComputedStyle(this.svg.node()).fontFamily}`;
+        measure.font = `500 ${labelFontSize}px ${getComputedStyle(this.svg.node()).fontFamily}`;
         const wrappedLabels = new Map();
         const wrapLabel = text => {
             const value = String(text);
             if (wrappedLabels.has(value)) return wrappedLabels.get(value);
+            const maxWidth = labelWidth - 6;
+            if (measure.measureText(value).width <= maxWidth) {
+                wrappedLabels.set(value, [value]);
+                return [value];
+            }
+            // Prefer a complete two-line label split at a gene-name boundary.
+            // Both label columns use the same font size, including long names.
+            const splits = Array.from(value.matchAll(/_/g), match => match.index + 1);
+            const candidates = splits.map(index => ({
+                lines: [value.slice(0, index), value.slice(index)],
+                width: Math.max(measure.measureText(value.slice(0, index)).width,
+                    measure.measureText(value.slice(index)).width)
+            })).filter(candidate => candidate.lines.every(Boolean));
+            candidates.sort((a, b) => a.width - b.width);
+            const best = candidates[0];
+            if (best && best.width <= maxWidth) {
+                wrappedLabels.set(value, best.lines);
+                return best.lines;
+            }
             const lines = [];
             let remaining = value;
             while (remaining) {
@@ -1004,9 +1028,33 @@ export class ChannelView {
         const labels = new Map(filteredChannels.slice(0, this.channelDisplayCount)
             .map(key => [key, this.getFullChannelLabels(intensityMap.get(key))]));
         const lineCount = Math.max(1, ...Array.from(labels.values(), names => Math.max(wrapLabel(names.left).length, wrapLabel(names.right).length)));
-        const cellHeight = Math.max(18, lineCount * 12 + 6);
-        const violinHeight = 160; // 增大小提琴图高度
-        const violinMargin = 58; // Compact square headers above the heatmap.
+        const cellHeight = Math.max(34, lineCount * labelLineHeight + 8);
+        const columnLabels = nodes.map(node => heatmapData.nodeDisplayNames?.find(n => n.id === node)?.cellType || node.replace(/_\d+$/, ''));
+        const headerFontSize = 11;
+        const headerLineHeight = 15;
+        measure.font = `600 ${headerFontSize}px ${getComputedStyle(this.svg.node()).fontFamily}`;
+        const columnLabelLines = columnLabels.map(label => {
+            const lines = [];
+            let line = '';
+            for (const word of label.split(/\s+/)) {
+                const candidate = line ? `${line} ${word}` : word;
+                if (line && measure.measureText(candidate).width > cellWidth - 4) {
+                    lines.push(line);
+                    line = '';
+                }
+                for (const char of (line ? ' ' : '') + word) {
+                    if (line && measure.measureText(line + char).width > cellWidth - 4) {
+                        lines.push(line);
+                        line = '';
+                    }
+                    line += char;
+                }
+            }
+            if (line) lines.push(line);
+            return lines;
+        });
+        const violinHeight = 250;
+        const violinMargin = 58 + (Math.max(1, ...columnLabelLines.map(lines => lines.length)) - 1) * headerLineHeight;
         const startX = labelWidth;
         const violinY = 25; // 小提琴图起始Y位置
         const startY = violinY + violinHeight + violinMargin; // 热图起始Y位置（在小提琴图下方）
@@ -1022,7 +1070,7 @@ export class ChannelView {
         
         // 计算并更新SVG高度（包含小提琴图空间）
         const heatmapHeight = startY + displayChannels.length * cellHeight + 100; // 额外空间给图例
-        this.updateSVGHeight(heatmapHeight);
+        this.updateSVGHeight(heatmapHeight, innerWidth + this.margin.left + this.margin.right);
         
         // 计算所有强度的范围
         let minIntensity = Infinity;
@@ -1053,8 +1101,8 @@ export class ChannelView {
             maxIntensity = 1;
         }
         
-        // 低强度为浅蓝灰，高强度为深蓝灰；图例复用同一比例尺。
-        const colorScale = d3.scaleSequential(d3.interpolateRgb('#edf2f3', '#405a66'))
+        // Muted teal-gray palette; the legend uses the identical intensity scale.
+        const colorScale = d3.scaleSequential(d3.interpolateRgb('#edf2f3', '#7f9fa5'))
             .domain([minIntensity, maxIntensity]);
         
         // 创建热图SVG组
@@ -1064,25 +1112,29 @@ export class ChannelView {
         
         // 绘制小提琴图
         // Distribution uses all gene-filtered channels, independently of rank and Count.
-        this.renderViolinPlot(heatmapGroup, nodes, intensityMap, distributionChannels, startX, violinY, cellWidth, violinHeight, heatmapData.nodeDisplayNames);
+        this.renderViolinPlot(heatmapGroup, nodes, intensityMap, distributionChannels, startX, violinY, cellWidth, violinHeight, heatmapData.nodeDisplayNames, innerWidth);
+
+        heatmapGroup.append('line')
+            .attr('class', 'channel-section-divider')
+            .attr('x1', 0).attr('x2', innerWidth)
+            .attr('y1', violinY + violinHeight + 8)
+            .attr('y2', violinY + violinHeight + 8)
+            .attr('stroke', '#dedede').attr('stroke-width', 1);
 
         nodes.forEach((node, index) => {
-            const info = heatmapData.nodeDisplayNames?.find(n => n.id === node);
-            const label = info?.cellType || node.replace(/_\d+$/, '');
+            const label = columnLabels[index];
             const header = heatmapGroup.append('g')
                 .attr('class', 'heatmap-column-header')
                 .attr('transform', `translate(${startX + (index + 0.5) * cellWidth}, ${startY - 6})`);
             header.append('title').text(`${label} · Step ${index + 1}`);
             const size = Math.max(1, cellWidth - 2);
             const name = header.append('text').attr('text-anchor', 'middle')
-                .attr('class', 'column-name').attr('y', -28)
-                .style('font-size', `${Math.min(10, size * 0.29)}px`)
-                .text(label);
-            let shortLabel = label;
-            while (name.node().getComputedTextLength() > Math.max(1, size - 6) && shortLabel.length > 0) {
-                shortLabel = shortLabel.slice(0, -1);
-                name.text(shortLabel + '…');
-            }
+                .attr('class', 'column-name').attr('aria-label', label)
+                .style('font-size', `${headerFontSize}px`);
+            const lines = columnLabelLines[index];
+            lines.forEach((line, lineIndex) => name.append('tspan')
+                .attr('x', 0).attr('y', -28 - (lines.length - 1 - lineIndex) * headerLineHeight)
+                .text(line));
             ['asc', 'desc'].forEach((direction, directionIndex) => {
                 const active = this.sortByNode === node && this.sortDirection === direction;
                 const sort = () => {
@@ -1160,7 +1212,7 @@ export class ChannelView {
                 .attr('width', ligandWidth)
                 .attr('height', cellHeight - 2)
                 .attr('rx', 2)
-                .attr('fill', '#e9eef0');
+                .attr('fill', 'transparent');
             
             labelGroup.append('text')
                 .attr('class', 'channel-tag')
@@ -1169,14 +1221,14 @@ export class ChannelView {
                 .attr('dy', '0.35em')
                 .attr('text-anchor', 'middle')
                 .attr('font-size', '9px')
-                .attr('fill', '#4b6069')
+                .attr('fill', '#333')
                 .attr('font-weight', '500')
                 .call(text => {
                     const lines = wrapLabel(ligandText);
-                    text.style('font-size', '10px').attr('dy', null);
+                    text.style('font-size', `${labelFontSize}px`).attr('dy', null);
                     text.append('title').text(ligandText);
                     lines.forEach((line, i) => text.append('tspan').attr('x', ligandX + ligandWidth / 2)
-                        .attr('y', (i - (lines.length - 1) / 2) * 12 + 3).text(line));
+                        .attr('y', (i - (lines.length - 1) / 2) * labelLineHeight + 4).text(line));
                 });
             
             // 受体标签（热图右侧）
@@ -1188,7 +1240,7 @@ export class ChannelView {
                 .attr('width', receptorWidth)
                 .attr('height', cellHeight - 2)
                 .attr('rx', 2)
-                .attr('fill', '#e9eef0');
+                .attr('fill', 'transparent');
             
             labelGroup.append('text')
                 .attr('class', 'channel-tag')
@@ -1197,14 +1249,14 @@ export class ChannelView {
                 .attr('dy', '0.35em')
                 .attr('text-anchor', 'middle')
                 .attr('font-size', '9px')
-                .attr('fill', '#4b6069')
+                .attr('fill', '#333')
                 .attr('font-weight', '500')
                 .call(text => {
                     const lines = wrapLabel(receptorText);
-                    text.style('font-size', '10px').attr('dy', null);
+                    text.style('font-size', `${labelFontSize}px`).attr('dy', null);
                     text.append('title').text(receptorText);
                     lines.forEach((line, i) => text.append('tspan').attr('x', receptorX + receptorWidth / 2)
-                        .attr('y', (i - (lines.length - 1) / 2) * 12 + 3).text(line));
+                        .attr('y', (i - (lines.length - 1) / 2) * labelLineHeight + 4).text(line));
                 });
         });
         
@@ -1555,7 +1607,7 @@ export class ChannelView {
         return pathContainer;
     }
 
-    renderViolinPlot(parentGroup, nodes, intensityMap, displayChannels, startX, violinY, cellWidth, violinHeight, nodeDisplayNames) {
+    renderViolinPlot(parentGroup, nodes, intensityMap, displayChannels, startX, violinY, cellWidth, violinHeight, nodeDisplayNames, innerWidth) {
         // 为每个节点收集强度数据
         const violinData = nodes.map(nodeId => {
             const intensities = [];
@@ -1602,7 +1654,7 @@ export class ChannelView {
 
         // 为每个节点绘制小提琴
         // 计算小提琴图专用的布局参数，不受热图限制
-        const violinPlotWidth = this.width - this.margin.left - this.margin.right - 120; // 减少总宽度为Y轴标签留空间
+        const violinPlotWidth = innerWidth - 100; // Reserve space for the y-axis while filling the wider panel.
         const violinCellWidth = violinPlotWidth / nodes.length; // 每个小提琴的分配宽度
         const violinStartX = 80; // 增加起始X位置，为Y轴标签留出更多空间
         
@@ -1610,7 +1662,7 @@ export class ChannelView {
             if (nodeData.intensities.length === 0) return;
 
             const violinX = violinStartX + i * violinCellWidth + violinCellWidth / 2;
-            const violinWidth = Math.min(violinCellWidth * 0.8, 80); // 使用更大的小提琴宽度
+            const violinWidth = Math.min(violinCellWidth * 0.85, 110);
 
             // 创建密度估计
             const bins = d3.histogram()

@@ -124,7 +124,7 @@ class NeighborDetailsPanel {
             // 创建文本标签
             const textLabel = document.createElement('span');
             textLabel.textContent = cellType;
-            textLabel.style.fontSize = '10px';
+            textLabel.style.fontSize = '12px';
             textLabel.style.fontWeight = '500';
             
             // 创建包装容器
@@ -142,7 +142,7 @@ class NeighborDetailsPanel {
                 arrow.textContent = '→';
                 arrow.style.margin = '0 3px';
                 arrow.style.color = '#666';
-                arrow.style.fontSize = '9px';
+                arrow.style.fontSize = '12px';
                 pathContainer.appendChild(arrow);
             }
         });
@@ -167,8 +167,8 @@ class NeighborDetailsPanel {
             .style('position','relative')
             .style('border','none')
             .style('border-radius','8px')
-            .style('padding','12px 8px')
-            .style('background','#e8f2ff')
+            .style('padding','8px 0')
+            .style('background','#fff')
             .style('overflow','hidden')
             .style('flex','0 0 auto')
             .style('min-height','280px');
@@ -185,7 +185,7 @@ class NeighborDetailsPanel {
             .style('flex-wrap', 'wrap')
             .style('margin-bottom', '8px')
             .style('padding', '6px 40px 6px 12px')
-            .style('min-height', '32px')
+            .style('min-height', '38px')
             .style('box-sizing', 'border-box')
             .style('background', '#edf4ff')
             .style('border', '1px solid #dfeafb')
@@ -197,7 +197,7 @@ class NeighborDetailsPanel {
             .style('font-size', '13px')
             .style('color', '#34465d')
             .style('flex', '0 0 auto')
-            .text(title || `Lasso Selection (${nodeCount} nodes)`);
+            .text((title || 'Lasso Selection').replace(/\s*\(\d+ nodes?\)/, ''));
 
         const pathSection = titleContainer.append('div')
             .attr('class', 'neighbor-title-path')
@@ -205,9 +205,8 @@ class NeighborDetailsPanel {
             .style('align-items', 'center')
             .style('gap', '6px')
             .style('flex', '1 1 200px')
-            .style('font-size', '11px')
+            .style('font-size', '12px')
             .style('color', '#4b5563');
-        pathSection.append('span').text('Path:');
         pathSection.node().appendChild(this.createColoredPathDisplay(descriptors));
 
         const detailsRow = titleContainer.append('div')
@@ -215,7 +214,7 @@ class NeighborDetailsPanel {
             .style('gap', '16px')
             .style('margin-left', 'auto')
             .style('flex', '0 0 auto')
-            .style('font-size', '11px')
+            .style('font-size', '12px')
             .style('color', '#4b5563')
             .style('align-items', 'center');
         detailsRow.append('span').text(`Nodes: ${nodeCount}`);

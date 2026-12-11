@@ -1,4 +1,4 @@
-import { LineageChart } from './LineageChart.js?v=20261211-lasso-highlight';
+import { LineageChart } from './LineageChart.js?v=20261211-ring-tooltip';
 import { extractCellType as pvExtractType } from './PathView.js';
 
 class LineageVis {
@@ -108,9 +108,7 @@ class LineageVis {
 
             // 指标选择下拉框（控制 LineageChart 内外环使用哪种强度数据）
             const metricSelect = bar.append('select')
-                .attr('class', 'lineage-metric-select')
-                .style('padding', '2px 4px')
-                .style('font-size', '12px');
+                .attr('class', 'lineage-metric-select');
 
             const options = [
                 { value: '总强度', label: 'Total Intensity' },
@@ -143,9 +141,7 @@ class LineageVis {
                 .style('gap', '4px');
 
             const modeSelect = modeGroup.append('select')
-                .attr('class', 'mouse-mode-select')
-                .style('padding', '2px 4px')
-                .style('font-size', '12px');
+                .attr('class', 'mouse-mode-select');
 
             const modeOptions = [
                 { value: 'pan', label: 'Pan' },
@@ -650,7 +646,9 @@ class LineageVis {
         const anchor = (el, right) => {
             const svg = el.querySelector('.lc-host .lineage-chart-svg') || el.querySelector('.lineage-chart-svg') || el;
             const r = getRect(svg);
-            return { x: (right ? r.right : r.left) - base.left, y: r.top - base.top + r.height / 2 };
+            const circle = svg.querySelector('.base-circle, .lineage-selection-band');
+            const center = circle ? getRect(circle) : r;
+            return { x: (right ? r.right : r.left) - base.left, y: center.top - base.top + center.height / 2 };
         };
         const centerRight = el => anchor(el, true);
         const centerLeft = el => anchor(el, false);
@@ -796,7 +794,7 @@ class LineageVis {
         const leaves = [];
         nodeInfos.forEach(info => { if (info.children.length === 0) leaves.push(info); });
         leaves.sort((a,b)=> (a.depth - b.depth) || 0);
-        const leafGap = 380; // 标题移入环图后，保持节点之间仅留必要间距
+        const leafGap = 350; // Compact rows leave more room to enlarge each glyph.
         let nextLeafIndex = 0;
         function assignY(node) {
             if (node.children.length === 0) {
@@ -904,7 +902,7 @@ class LineageVis {
             .attr('d', pathData)
             .attr('fill', 'none')
             .attr('stroke', this.connectorColors.base)
-            .attr('stroke-width', 2.2)
+            .attr('stroke-width', 2.8)
             .attr('marker-end', 'url(#lv-arrow)')
             .attr('stroke-linecap', 'round')
             .attr('stroke-linejoin', 'round')
@@ -919,7 +917,7 @@ class LineageVis {
             const childKey = path.attr('data-child-key') || '';
             const selected = this.activeConnectorKeys.has(childKey);
             path.attr('stroke', selected ? this.connectorColors.selected : this.connectorColors.base)
-                .attr('stroke-width', selected ? 3.0 : 2.2)
+                .attr('stroke-width', selected ? 3.6 : 2.8)
                 .attr('marker-end', selected ? 'url(#lv-arrow-selected)' : 'url(#lv-arrow)');
         });
     }
@@ -942,7 +940,7 @@ class LineageVis {
                 const stroke = selected
                     ? this.connectorColors.selected
                     : (inPreview ? this.connectorColors.preview : this.connectorColors.base);
-                const width = selected ? 3.0 : (inPreview ? 2.6 : 2.2);
+                const width = selected ? 3.6 : (inPreview ? 3.2 : 2.8);
                 const marker = selected
                     ? 'url(#lv-arrow-selected)'
                     : (inPreview ? 'url(#lv-arrow-preview)' : 'url(#lv-arrow)');
@@ -1258,7 +1256,8 @@ class LineageVis {
         // 获取所有 LineageChart 节点
         zoomInner.selectAll('.branch-chart').each(function() {
             const chartElement = d3.select(this);
-            const rect = this.getBoundingClientRect();
+            const glyph = this.querySelector('.base-circle, .lineage-selection-band') || this;
+            const rect = glyph.getBoundingClientRect();
             const outerRect = zoomOuter.node().getBoundingClientRect();
             
             // 计算节点在 zoomOuter 坐标系中的中心点

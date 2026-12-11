@@ -1,6 +1,8 @@
 import { CellLocation } from './CellLocation.js';
 
 export class LineageChart {
+    static viewBoxSize = 372;
+
     static clearArcSelection() {
         LineageChart.selectedArc = null;
         d3.selectAll('.communication-arc-selected').classed('communication-arc-selected', false);
@@ -120,7 +122,7 @@ export class LineageChart {
         this.svg = d3.select(`#${this.containerId}`)
             .append('svg')
             .attr('class', 'lineage-chart-svg')
-            .attr('viewBox', '-20 -20 400 400')
+            .attr('viewBox', `-6 -22 ${LineageChart.viewBoxSize} ${LineageChart.viewBoxSize}`)
             .attr('width', this.width)
             .attr('height', this.height);
 
@@ -181,14 +183,9 @@ export class LineageChart {
         if (this.tooltip.empty()) {
             this.tooltip = d3.select('body').append('div')
                 .attr('class', 'lineage-tooltip')
-                .style('opacity', 0)
-                .style('position', 'absolute')
-                .style('pointer-events', 'none')
-                .style('background', 'rgba(0,0,0,0.7)')
-                .style('color', 'white')
-                .style('padding', '8px')
-                .style('border-radius', '0px')
-                .style('font-size', '12px');
+                .attr('role', 'tooltip')
+                .attr('aria-hidden', 'true')
+                .style('opacity', 0);
         }
 
         this.loadData();
@@ -647,7 +644,7 @@ export class LineageChart {
         const range = window.__lineageGlobalRangeByMode?.[this.metricMode];
         if (!range) return;
         const settings = LineageChart.getArcSettings();
-        const scale = this.svg.node().getBoundingClientRect().width / 400 || 1;
+        const scale = this.svg.node().getBoundingClientRect().width / LineageChart.viewBoxSize || 1;
         const thickness = (value, max, dataMax) => {
             if (!(value > 0) || !(dataMax > 0)) return 0;
             const min = Math.min(max, settings.minimum / scale);
@@ -775,24 +772,45 @@ export class LineageChart {
     }
 
     showTooltip(event, data, type) {
-    let content = `<strong>${data.cellType}</strong><br/>Cell Count: ${data.cellNum}`;
-
+        this.tooltip.selectAll('*').remove();
+        this.tooltip.append('strong').text(data.cellType);
+        this.tooltip.append('div').text(`Cell Count: ${data.cellNum}`);
+        this.tooltip.append('hr');
         if (data.hasComm) {
             const intensity = type === '发送' ? data.sendIntensity : data.receiveIntensity;
-            content += `<hr style="margin: 4px 0; border-color: #555;">${type === '发送' ? 'Send' : 'Receive'} Intensity: ${intensity.toFixed(2)}`;
+            this.tooltip.append('div').text(`${type === '发送' ? 'Send' : 'Receive'} Intensity: ${intensity.toFixed(2)}`);
         } else {
-            content += `<hr style="margin: 4px 0; border-color: #555;">No communication data`;
+            this.tooltip.append('div').text('No communication data');
         }
 
-        this.tooltip
-            .style('opacity', 1)
-            .style('left', (event.pageX + 10) + 'px')
-            .style('top', (event.pageY - 28) + 'px')
-            .html(content);
+        this.tooltip.style('opacity', 1).attr('aria-hidden', 'false');
+        const { width, height } = this.tooltip.node().getBoundingClientRect();
+        // The SVG includes padding for the curved title. Anchor to the visible
+        // rings instead, so that padding cannot push the tooltip toward a neighbor.
+        const ringBounds = this.g.selectAll('.base-circle, .receive-arc, .send-arc').nodes()
+            .map(element => element.getBoundingClientRect())
+            .filter(rect => rect.width > 0 && rect.height > 0);
+        const nodeBounds = ringBounds.length ? {
+            left: Math.min(...ringBounds.map(rect => rect.left)),
+            right: Math.max(...ringBounds.map(rect => rect.right)),
+            top: Math.min(...ringBounds.map(rect => rect.top))
+        } : this.svg.node().getBoundingClientRect();
+        const gap = 8;
+        const leftEdge = window.scrollX + 8;
+        const topEdge = window.scrollY + 8;
+        const rightEdge = window.scrollX + document.documentElement.clientWidth - 8;
+        const bottomEdge = window.scrollY + document.documentElement.clientHeight - 8;
+        // Anchor to the glyph, so changing arcs or moving the pointer cannot move the card.
+        const nodeLeft = nodeBounds.left + window.scrollX;
+        const nodeRight = nodeBounds.right + window.scrollX;
+        const left = nodeRight + gap + width <= rightEdge ? nodeRight + gap : nodeLeft - gap - width;
+        const top = Math.min(nodeBounds.top + window.scrollY, bottomEdge - height);
+        this.tooltip.style('left', `${Math.max(leftEdge, left)}px`)
+            .style('top', `${Math.max(topEdge, top)}px`);
     }
 
     hideTooltip() {
-        this.tooltip.style('opacity', 0);
+        this.tooltip.style('opacity', 0).attr('aria-hidden', 'true');
     }
 
     // 补充缺失的错误处理，避免未定义函数报错

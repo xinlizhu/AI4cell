@@ -63,14 +63,6 @@ class CellSelectionTest {
         const title = header.append('h2')
             .style('display', 'flex')
             .style('align-items', 'center');
-        const icon = title.append('svg')
-            .attr('class', 'panel-icon summary-icon')
-            .attr('viewBox', '0 0 24 24')
-            .attr('aria-hidden', 'true')
-            .attr('focusable', 'false');
-        icon.append('rect').attr('x', 3).attr('y', 3)
-            .attr('width', 18).attr('height', 18).attr('rx', 2);
-        icon.append('path').attr('d', 'M7 16v-4M12 16V7M17 16v-6');
         title.append('span').text('Cell Distribution Summary');
 
         const cellList = container.append('div')

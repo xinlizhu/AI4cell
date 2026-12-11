@@ -29,7 +29,8 @@ test('shared maxima fill both caps and preserve 37.62 / 105.16 ratio across glyp
  assert.equal(a.data[0].sendExtension,50);assert.equal(b.data[0].receiveExtension,50);
  assert.equal(a.data[1].sendExtension,0);assert.equal(a.data[1].receiveExtension,0);
  assert.ok(Math.abs(b.data[0].sendExtension/50-37.62/105.16)<1e-10);
- assert.ok(b.data[1].sendExtension*.36>=.7);
+ const screenScale=b.svg.node().getBoundingClientRect().width/glyphCtx.LineageChart.viewBoxSize;
+ assert.ok(b.data[1].sendExtension*screenScale>=.7-1e-12);
  assert.equal(glyphCtx.window.__lineageCharts.length,2);
 });
 test('contrast and cap changes retain exact maximum and equal-value thickness',()=>{

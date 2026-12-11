@@ -2,7 +2,7 @@ body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     margin: 0;
     padding: 0 10px 10px 10px; /* 顶部留给全局标题栏 */
-    background-color: #f8f9fa;
+    background-color: #eee;
     color: #333;
 }
 
@@ -34,11 +34,15 @@ body {
 .panel-header {
     font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
     font-weight: 700;
-    font-style: italic;
-    letter-spacing: 0.5px;
+    font-style: normal;
+    letter-spacing: 0;
     font-size: 20px;
     color: #222;
-    margin: 0 0 6px 0;
+    margin: 0;
+    padding: 12px 12px 10px;
+    background: #fff;
+    border-bottom: 1px solid #dedede;
+    border-radius: 6px 6px 0 0;
     display: flex;
     align-items: center;
 }
@@ -72,7 +76,7 @@ body {
 .left-panel {
     display: flex;
     flex-direction: column; /* 内部元素垂直排列 */
-    gap: 10px; /* 视图之间的间距 */
+    gap: 0; /* 标题和内容连成同一张白色面板 */
     width: 450px; /* 左侧面板宽度 */
     flex-shrink: 0; /* 防止面板在空间不足时被压缩 */
     min-height: 0;
@@ -82,10 +86,10 @@ body {
 .middle-panel {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 0;
     /* 取消占满剩余空间，避免把右侧面板挤远 */
     flex: 0 0 auto;
-    width: 1270px; /* 设置固定宽度来容纳内容 */
+    width: 1150px; /* 留出更多空间给右侧基因图表 */
 }
 
 /* 视图容器通用样式 */
@@ -107,10 +111,10 @@ body {
     gap: 0;
     align-items: stretch;
     box-sizing: border-box;
-    height: 680px;
-    min-height: 680px;
-    width: 1270px;
-    min-width: 1270px;
+    height: 720px;
+    min-height: 720px;
+    width: 1150px;
+    min-width: 1150px;
     padding: 0;
     overflow: hidden;
 }
@@ -265,8 +269,8 @@ body {
 .right-panel {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    width: 400px;
+    gap: 0;
+    width: 520px;
     flex-shrink: 0;
     min-height: 0;
 }
@@ -642,7 +646,7 @@ body {
 
 .lv-global-controls select,
 .lv-clear-btn {
-    height: 23px;
+    height: 32px;
     box-sizing: border-box;
 }
 
@@ -712,6 +716,33 @@ body {
     pointer-events: none;
 }
 
+.lineage-tooltip {
+    position: absolute;
+    z-index: 10000;
+    pointer-events: none;
+    background: #fff;
+    color: #111;
+    padding: 8px 12px;
+    border: 1.5px solid #555;
+    border-radius: 12px;
+    box-shadow: 3px 4px 7px rgba(0, 0, 0, .25);
+    font-size: 16px;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+
+.lineage-tooltip strong {
+    display: block;
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.lineage-tooltip hr {
+    margin: 5px 0;
+    border: 0;
+    border-top: 1px solid #555;
+}
+
 
 /* Keep the selected communication arc visible after the pointer leaves it. */
 .receive-arc.communication-arc-selected,
@@ -723,3 +754,27 @@ body {
 }
 
 #neighborDetailsContainer { padding-top: 0; }
+
+/* Reference-aligned section headings and compact information bands. */
+.left-panel, .right-panel { background: #fff; border-radius: 6px; }
+.middle-panel > .panel-header:not(:first-child) { margin-top: 12px; }
+#pathPatternContainer { border-top: 1px solid #dedede; padding-top: 14px; }
+.cell-selection-header { margin-bottom: 10px; }
+.cell-selection-header h2, .pattern-header { font-weight: 700; }
+.cell-selection-header h2::before, .pattern-header::before {
+    content: ''; width: 5px; height: 20px; flex: 0 0 5px;
+    background: #a4abb4; margin-right: 8px;
+}
+#lineageVisContainer .lv-global-controls select,
+#lineageVisContainer .lv-clear-btn {
+    padding: 4px 10px;
+    font: 14px 'Segoe UI', sans-serif;
+    color: #333;
+    border: 1px solid #b9c8dd;
+    border-radius: 4px;
+    background: #fff;
+}
+#lineageVisContainer .lineage-metric-select { min-width: 180px; }
+#lineageVisContainer .mouse-mode-select { min-width: 80px; }
+#lineageVisContainer .lv-global-controls select:focus-visible,
+#lineageVisContainer .lv-clear-btn:focus-visible { outline: 2px solid #739ac5; outline-offset: 1px; }
