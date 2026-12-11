@@ -311,7 +311,12 @@ body {
     width: 100%;
     overflow-y: auto;
     overflow-x: hidden;
-    scrollbar-gutter: stable;
+    /* Keep scrolling available without a visible scrollbar or reserved gutter. */
+    scrollbar-width: none;
+}
+
+#channelViewContainer > .channel-scroll-container::-webkit-scrollbar {
+    display: none;
 }
 
 /* 固定 Neighbor Overall Communication 容器高度 400 */
