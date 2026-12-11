@@ -224,7 +224,7 @@ export class OverallCommChart {
             .style('letter-spacing', '0.3px');
         
         cellTitle.append('span')
-            .text('Population Dynamics');
+            .text('Cell Population Dynamics');
 
         this.renderCellCountChart(cellCountContainer, cellCountPositions, chartHeight);
 
@@ -246,7 +246,7 @@ export class OverallCommChart {
             .style('letter-spacing', '0.3px');
             
         receiveTitle.append('span')
-            .text('Incoming Signals');
+            .text('Incoming Communication Signals');
 
         this.renderCommChart(receiveContainer, receivePositions, keys, chartHeight, 'receive');
 
@@ -268,7 +268,7 @@ export class OverallCommChart {
             .style('letter-spacing', '0.3px');
             
         sendTitle.append('span')
-            .text('Outgoing Signals');
+            .text('Outgoing Communication Signals');
 
         this.renderCommChart(sendContainer, sendPositions, keys, chartHeight, 'send');
         const legend = container.append('div').style('flex','0 0 100%').style('display','flex').style('flex-wrap','wrap').style('gap','6px 12px').style('font-size','11px');
