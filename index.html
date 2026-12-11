@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cell and Path Visualization</title>
-    <link rel="stylesheet" href="./css/styles.css?v=20261211-arc-selection">
+    <link rel="stylesheet" href="./css/styles.css?v=20261211-lasso-highlight">
 </head>
 <body>
     <header class="app-topbar">
@@ -68,17 +68,17 @@
     </div>
 
     <script src="./js/d3.v7.js"></script>
-    <script type="module" src="./js/components/pathSelection/CellSelection-test.js?v=20261211-arc-selection"></script>
+    <script type="module" src="./js/components/pathSelection/CellSelection-test.js?v=20261211-lasso-highlight"></script>
     <script type="module" src="./js/components/pathSelection/PathPattern.js?v=20261206-length2"></script>
     <!-- <script type="module" src="./js/components/pathSelection/PathView.js"></script> -->
     <!-- 引入新的 LineageVis 模块 -->
-    <script type="module" src="./js/components/pathSelection/LineageVis.js?v=20261211-arc-selection"></script>
-    <script type="module" src="./js/components/pathSelection/ChannelView.js?v=20261211-arc-selection"></script>
-    <script type="module" src="./js/components/rightPanel/NeighborDetails.js?v=20261211-arc-selection"></script>
+    <script type="module" src="./js/components/pathSelection/LineageVis.js?v=20261211-thicker-curves"></script>
+    <script type="module" src="./js/components/pathSelection/ChannelView.js?v=20261211-lasso-highlight"></script>
+    <script type="module" src="./js/components/rightPanel/NeighborDetails.js?v=20261211-plot-space"></script>
     
     <!-- 初始化ChannelView -->
     <script type="module">
-        import { ChannelView } from './js/components/pathSelection/ChannelView.js?v=20261211-arc-selection';
+        import { ChannelView } from './js/components/pathSelection/ChannelView.js?v=20261211-lasso-highlight';
         
         document.addEventListener('DOMContentLoaded', () => {
             // 初始化ChannelView

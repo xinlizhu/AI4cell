@@ -189,9 +189,9 @@ export class OverallCommChart {
             .style('flex-wrap', 'wrap')
             .style('gap', '8px');
         container.selectAll('*').remove();
-        const metricLabels = {'总强度':'Total intensity','通道数':'Channel count','平均通道数':'Channels per target cell','平均通道强度':'Mean channel intensity','细胞接收强度':'Intensity per target cell','细胞平均强度':'Intensity per target cell'};
-        container.append('div').style('flex','0 0 100%').style('font-size','12px').style('color','#536171')
-            .text(`${metricLabels[this.metricMode] || this.metricMode} · Shared axes across comparison entries`);
+        // Reserve only the space needed by the complete, wrapped node labels.
+        const labelLines = Math.max(1, ...cellCountPositions.map(d => String(d.label).trim().split(/\s+/).length));
+        this.margin.bottom = 12 + labelLines * 13;
 
         // 动态计算可用宽度
         const bboxParent = container.node().parentNode?.getBoundingClientRect?.() || { width: this.baseWidth };
@@ -203,7 +203,7 @@ export class OverallCommChart {
         this.width = containerWidth - this.margin.left - this.margin.right - 10; // 减去padding
 
         // 创建三个图表容器，横向排列
-        const chartHeight = 230; // 增加图表高度以更好地利用容器空间
+        const chartHeight = 248; // 增加图表高度以更好地利用容器空间
         
         // 1. 细胞总数图
         const cellCountContainer = container.append('div')

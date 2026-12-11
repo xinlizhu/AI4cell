@@ -1,4 +1,4 @@
-import { OverallCommChart } from '../pathSelection/OverallCommChart.js?v=20261206-decimals2';
+import { OverallCommChart } from '../pathSelection/OverallCommChart.js?v=20261211-plot-space';
 
 class NeighborDetailsPanel {
     constructor(containerId) {
@@ -44,7 +44,7 @@ class NeighborDetailsPanel {
             .style('flex','1 1 auto')
             .style('overflow-y','auto')
             .style('overflow-x','hidden')
-            .style('padding','8px 12px') /* 添加内边距 */
+            .style('padding','4px 12px') /* 添加内边距 */
             .style('scrollbar-width','thin') /* Firefox下细滚动条 */
             .style('scrollbar-color','#e0e0e0 transparent'); /* Firefox滚动条颜色 */
 
@@ -177,49 +177,50 @@ class NeighborDetailsPanel {
         const nodeCount = descriptors.length;
         const neighborCount = neighborCells ? neighborCells.length : 0;
         
-        // 创建更丰富的标题容器
         const titleContainer = wrap.append('div')
-            .attr('class','neighbor-chart-title-container')
-            .style('margin-bottom','12px')
-            .style('padding','8px 40px 8px 12px')
-            .style('background','transparent')
-            .style('border','none')
-            .style('position','relative'); /* 添加相对定位，为删除按钮提供定位上下文 */
-        
-        // 主标题行
-        const mainTitle = titleContainer.append('div')
-            .style('display','flex')
-            .style('align-items','center')
-            .style('justify-content','space-between')
-            .style('margin-bottom','4px');
-            
-        const titleLeft = mainTitle.append('div')
-            .style('display','flex')
-            .style('align-items','center');
-            
-        titleLeft.append('span')
-            .style('font-weight','600')
-            .style('font-size','13px')
-            .style('color','#2c3e50')
-            .style('letter-spacing','0.3px')
-            .text(`${(title || 'Multi-Node Analysis').replace(/\s*\(\d+ nodes?\)/, '')}: ${descriptors.map(d => d.label).join(' → ')}`);
-        
-        // 详细信息行
+            .attr('class', 'neighbor-chart-title-container')
+            .style('display', 'flex')
+            .style('align-items', 'center')
+            .style('gap', '12px 24px')
+            .style('flex-wrap', 'wrap')
+            .style('margin-bottom', '8px')
+            .style('padding', '6px 40px 6px 12px')
+            .style('min-height', '32px')
+            .style('box-sizing', 'border-box')
+            .style('background', '#edf4ff')
+            .style('border', '1px solid #dfeafb')
+            .style('border-radius', '4px')
+            .style('position', 'relative');
+
+        titleContainer.append('span')
+            .style('font-weight', '600')
+            .style('font-size', '13px')
+            .style('color', '#34465d')
+            .style('flex', '0 0 auto')
+            .text(title || `Lasso Selection (${nodeCount} nodes)`);
+
+        const pathSection = titleContainer.append('div')
+            .attr('class', 'neighbor-title-path')
+            .style('display', 'flex')
+            .style('align-items', 'center')
+            .style('gap', '6px')
+            .style('flex', '1 1 200px')
+            .style('font-size', '11px')
+            .style('color', '#4b5563');
+        pathSection.append('span').text('Path:');
+        pathSection.node().appendChild(this.createColoredPathDisplay(descriptors));
+
         const detailsRow = titleContainer.append('div')
-            .style('display','flex')
-            .style('gap','12px')
-            .style('font-size','10px')
-            .style('color','#64748b')
-            .style('align-items','center');
-            
-        detailsRow.append('span')
-            .html(`<strong>Nodes:</strong> ${nodeCount}`);
-            
-        if (neighborCount > 0) {
-            detailsRow.append('span')
-                .html(`<strong>Neighbors:</strong> ${neighborCount}`);
-        }
-        
+            .style('display', 'flex')
+            .style('gap', '16px')
+            .style('margin-left', 'auto')
+            .style('flex', '0 0 auto')
+            .style('font-size', '11px')
+            .style('color', '#4b5563')
+            .style('align-items', 'center');
+        detailsRow.append('span').text(`Nodes: ${nodeCount}`);
+        detailsRow.append('span').text(`Neighbors: ${neighborCount}`);
+
         // 在titleContainer中添加删除按钮，位于容器的垂直中央
         titleContainer.append('button')
             .attr('class','neighbor-chart-remove')
@@ -236,8 +237,8 @@ class NeighborDetailsPanel {
             .style('cursor','pointer')
             .style('font-size','14px')
             .style('font-weight','bold')
-            .style('width','24px')
-            .style('height','24px')
+            .style('width','20px')
+            .style('height','20px')
             .style('display','flex')
             .style('align-items','center')
             .style('justify-content','center')

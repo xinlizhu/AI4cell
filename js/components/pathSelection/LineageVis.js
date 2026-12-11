@@ -1,4 +1,4 @@
-import { LineageChart } from './LineageChart.js?v=20261211-arc-selection';
+import { LineageChart } from './LineageChart.js?v=20261211-lasso-highlight';
 import { extractCellType as pvExtractType } from './PathView.js';
 
 class LineageVis {
@@ -894,16 +894,17 @@ class LineageVis {
     }
 
     drawConnector(g, src, dst, junctionX = src.x + (dst.x - src.x) * .7) {
+        const controlX = (src.x + dst.x) / 2;
         const pathData = Math.abs(dst.y - src.y) < .01
             ? `M${src.x},${src.y} H${dst.x}`
-            : `M${src.x},${src.y} H${junctionX} V${dst.y} H${dst.x}`;
+            : `M${src.x},${src.y} C${controlX},${src.y} ${controlX},${dst.y} ${dst.x},${dst.y}`;
 
         return g.append('path')
             .attr('class', 'lv-connector')
             .attr('d', pathData)
             .attr('fill', 'none')
             .attr('stroke', this.connectorColors.base)
-            .attr('stroke-width', 1.6)
+            .attr('stroke-width', 2.2)
             .attr('marker-end', 'url(#lv-arrow)')
             .attr('stroke-linecap', 'round')
             .attr('stroke-linejoin', 'round')
@@ -918,7 +919,7 @@ class LineageVis {
             const childKey = path.attr('data-child-key') || '';
             const selected = this.activeConnectorKeys.has(childKey);
             path.attr('stroke', selected ? this.connectorColors.selected : this.connectorColors.base)
-                .attr('stroke-width', selected ? 2.4 : 1.6)
+                .attr('stroke-width', selected ? 3.0 : 2.2)
                 .attr('marker-end', selected ? 'url(#lv-arrow-selected)' : 'url(#lv-arrow)');
         });
     }
@@ -941,7 +942,7 @@ class LineageVis {
                 const stroke = selected
                     ? this.connectorColors.selected
                     : (inPreview ? this.connectorColors.preview : this.connectorColors.base);
-                const width = selected ? 2.4 : (inPreview ? 2.0 : 1.6);
+                const width = selected ? 3.0 : (inPreview ? 2.6 : 2.2);
                 const marker = selected
                     ? 'url(#lv-arrow-selected)'
                     : (inPreview ? 'url(#lv-arrow-preview)' : 'url(#lv-arrow)');
@@ -1327,6 +1328,7 @@ class LineageVis {
                 // 创建描述符格式，与原有的 ensureLeafPanel 保持一致
                 pathDescriptors.push({
                     label: node.cellType,
+                    nodeKey: node.key,
                     specificCells: specificCells
                 });
             }

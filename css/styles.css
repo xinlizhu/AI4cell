@@ -721,3 +721,5 @@ body {
     stroke-linejoin: round;
     fill-opacity: 1 !important;
 }
+
+#neighborDetailsContainer { padding-top: 0; }

@@ -8,13 +8,28 @@ export class LineageChart {
 
     selectArc(element, neighbor, direction) {
         LineageChart.clearArcSelection();
-        LineageChart.selectedArc = { chart: this, neighbor, direction };
-        d3.select(element).classed('communication-arc-selected', true);
+        const view = window.channelView;
+        const descriptors = view?.isLassoMode ? view.currentLassoData?.pathCells : null;
+        const live = (window.__lineageCharts || []).filter(chart => chart.svg?.node()?.isConnected);
+        const charts = descriptors ? live.filter(chart => {
+            const key = chart.svg.node().closest('.branch-chart')?.getAttribute('data-key');
+            return descriptors.some(desc => desc.nodeKey ? desc.nodeKey === key :
+                desc.label === chart.cellName && Array.isArray(chart.detailedPaths) &&
+                desc.specificCells?.length === chart.detailedPaths.length &&
+                desc.specificCells.every(cell => chart.detailedPaths.includes(cell)));
+        }) : [this];
+        LineageChart.selectedArc = { charts: new Set(charts), neighbor, direction };
+        for (const chart of live) {
+            for (const type of ['receive', 'send']) {
+                chart.g.selectAll(`.${type}-arc`)
+                    .classed('communication-arc-selected', d => chart.isArcSelected(d.cellType, type));
+            }
+        }
     }
 
     isArcSelected(neighbor, direction) {
         const selected = LineageChart.selectedArc;
-        return selected?.chart === this && selected.neighbor === neighbor && selected.direction === direction;
+        return selected?.charts.has(this) && selected.neighbor === neighbor && selected.direction === direction;
     }
 
     static getArcSettings() {
