@@ -343,6 +343,7 @@ export class ChannelView {
                 // 进入套索模式，保存数据但不立即显示热图
                 this.isLassoMode = true;
                 this.currentLassoData = { pathCells, neighborCells };
+                document.dispatchEvent(new CustomEvent('communicationArcCleared'));
                 this.showLassoModeInstruction();
             } else {
                 // 退出套索模式
@@ -520,6 +521,7 @@ export class ChannelView {
     }
 
     clearHeatmap() {
+        document.dispatchEvent(new CustomEvent('communicationArcCleared'));
         // 清除热图
         if (this.receiveGroup) this.receiveGroup.selectAll('*').remove();
         if (this.sendGroup) this.sendGroup.selectAll('*').remove();
@@ -1005,15 +1007,8 @@ export class ChannelView {
         const cellHeight = Math.max(18, lineCount * 12 + 6);
         const violinHeight = 160; // 增大小提琴图高度
         const violinMargin = 58; // Compact square headers above the heatmap.
-        const pathMeasure = this.createColoredPathDisplay(heatmapData.nodeDisplayNames || []);
-        pathMeasure.style.width = `${this.width - 100}px`;
-        pathMeasure.style.position = 'absolute';
-        pathMeasure.style.visibility = 'hidden';
-        this.container.node().appendChild(pathMeasure);
-        const labelHeight = Math.max(65, pathMeasure.offsetHeight + 45);
-        pathMeasure.remove();
         const startX = labelWidth;
-        const violinY = labelHeight; // 小提琴图起始Y位置
+        const violinY = 25; // 小提琴图起始Y位置
         const startY = violinY + violinHeight + violinMargin; // 热图起始Y位置（在小提琴图下方）
         
         // 清除之前的热图
@@ -1374,19 +1369,6 @@ export class ChannelView {
             this.scrollContainer.node().scrollTop = 0;
         }
 
-        // 创建热图标题
-        const titleText = communicationType === 'receive' 
-            ? `Receive from ${targetNeighbor} (${pathCells.length} nodes)`
-            : `Send to ${targetNeighbor} (${pathCells.length} nodes)`;
-            
-        this.receiveGroup.append('text')
-            .attr('x', (this.width - this.margin.left - this.margin.right) / 2)
-            .attr('y', 0)
-            .attr('text-anchor', 'middle')
-            .attr('font-weight', 'bold')
-            .attr('font-size', '16px')
-            .text(titleText);
-
         try {
             // 收集指定类型的通道数据
             const heatmapData = await this.collectLassoChannelDataByType(
@@ -1600,41 +1582,6 @@ export class ChannelView {
         // 创建小提琴图组
         const violinGroup = parentGroup.append('g')
             .attr('class', 'violin-plot-group');
-
-        // 添加路径信息显示
-        if (nodeDisplayNames && nodeDisplayNames.length > 0) {
-            const pathInfoGroup = violinGroup.append('g')
-                .attr('class', 'violin-path-info')
-                .attr('transform', 'translate(20, 18)');
-
-            // 添加Path标签
-            pathInfoGroup.append('text')
-                .attr('x', 0)
-                .attr('y', 0)
-                .style('font-size', '13px')
-                .style('fill', '#64748b')
-                .style('font-weight', 'bold')
-                .text('Path: ');
-
-            // 创建包含路径的foreignObject，支持换行
-            const pathDisplay = this.createColoredPathDisplay(nodeDisplayNames);
-            const foreignObject = pathInfoGroup.append('foreignObject')
-                .attr('x', 40)
-                .attr('y', -12)
-                .attr('width', this.width - 100)
-                .attr('height', violinY - 35);
-            
-            // 设置容器样式支持换行
-            const container = document.createElement('div');
-            container.style.display = 'flex';
-            container.style.alignItems = 'flex-start'; // 顶部对齐
-            container.style.height = '100%';
-            container.style.overflow = 'visible'; // 允许内容可见
-            container.style.lineHeight = '1.2'; // 设置行高
-            container.appendChild(pathDisplay);
-            
-            foreignObject.node().appendChild(container);
-        }
 
         // 计算全局强度范围
         const allIntensities = violinData.flatMap(d => d.intensities);

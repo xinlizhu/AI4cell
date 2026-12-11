@@ -712,3 +712,12 @@ body {
     pointer-events: none;
 }
 
+
+/* Keep the selected communication arc visible after the pointer leaves it. */
+.receive-arc.communication-arc-selected,
+.send-arc.communication-arc-selected {
+    stroke: #1d4ed8 !important;
+    stroke-width: 2.5px !important;
+    stroke-linejoin: round;
+    fill-opacity: 1 !important;
+}

@@ -202,7 +202,7 @@ class NeighborDetailsPanel {
             .style('font-size','13px')
             .style('color','#2c3e50')
             .style('letter-spacing','0.3px')
-            .text(title || 'Multi-Node Analysis');
+            .text(`${(title || 'Multi-Node Analysis').replace(/\s*\(\d+ nodes?\)/, '')}: ${descriptors.map(d => d.label).join(' → ')}`);
         
         // 详细信息行
         const detailsRow = titleContainer.append('div')
@@ -211,20 +211,6 @@ class NeighborDetailsPanel {
             .style('font-size','10px')
             .style('color','#64748b')
             .style('align-items','center');
-            
-        // 路径显示部分 - 使用带颜色编码的显示
-        const pathSection = detailsRow.append('div')
-            .style('display','flex')
-            .style('align-items','center')
-            .style('gap','4px');
-            
-        pathSection.append('span')
-            .html('<strong>Path:</strong>')
-            .style('margin-right','4px');
-            
-        // 添加带颜色编码的路径
-        const coloredPath = this.createColoredPathDisplay(descriptors);
-        pathSection.node().appendChild(coloredPath);
             
         detailsRow.append('span')
             .html(`<strong>Nodes:</strong> ${nodeCount}`);

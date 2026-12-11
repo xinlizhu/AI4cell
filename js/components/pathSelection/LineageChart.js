@@ -1,6 +1,22 @@
 import { CellLocation } from './CellLocation.js';
 
 export class LineageChart {
+    static clearArcSelection() {
+        LineageChart.selectedArc = null;
+        d3.selectAll('.communication-arc-selected').classed('communication-arc-selected', false);
+    }
+
+    selectArc(element, neighbor, direction) {
+        LineageChart.clearArcSelection();
+        LineageChart.selectedArc = { chart: this, neighbor, direction };
+        d3.select(element).classed('communication-arc-selected', true);
+    }
+
+    isArcSelected(neighbor, direction) {
+        const selected = LineageChart.selectedArc;
+        return selected?.chart === this && selected.neighbor === neighbor && selected.direction === direction;
+    }
+
     static getArcSettings() {
         if (!window.lineageArcSettings) {
             const settings = { outer: 33, inner: 33, minimum: 3, exponent: .7 };
@@ -16,6 +32,11 @@ export class LineageChart {
     }
 
     constructor(containerId, cellName, detailedPaths = null, pathIndex = null) {
+        if (!LineageChart.selectionListenerAttached) {
+            document.addEventListener('communicationArcCleared', () => LineageChart.clearArcSelection());
+            document.addEventListener('pathSelected', () => LineageChart.clearArcSelection());
+            LineageChart.selectionListenerAttached = true;
+        }
         this.containerId = containerId;
         this.cellName = cellName;
         this.detailedPaths = detailedPaths; // 详细路径信息或具体细胞数组
@@ -473,6 +494,7 @@ export class LineageChart {
                     .attr('stroke', 'white')
                     .attr('stroke-width', 0.5)
             .attr('class', 'receive-arc')
+                    .classed('communication-arc-selected', this.isArcSelected(d.cellType, 'receive'))
                     .on('mouseover', (event, d) => {
                         d3.select(event.currentTarget)
                             .attr('stroke', '#333')
@@ -488,6 +510,7 @@ export class LineageChart {
             if (this._clearHighlight) this._clearHighlight();
                     })
                     .on('click', (event, d) => {
+                        this.selectArc(event.currentTarget, d.cellType, 'receive');
                         document.dispatchEvent(new CustomEvent('cellSelected', {
                             detail: { cellName: this.cellName }
                         }));
@@ -509,6 +532,7 @@ export class LineageChart {
                     .attr('stroke', 'white')
                     .attr('stroke-width', 0.5)
                     .attr('class', 'send-arc')
+                    .classed('communication-arc-selected', this.isArcSelected(d.cellType, 'send'))
                     .on('mouseover', (event, d) => {
                         d3.select(event.currentTarget)
                             .attr('stroke', '#333')
@@ -526,6 +550,7 @@ export class LineageChart {
             if (this._clearHighlight) this._clearHighlight();
                     })
                     .on('click', (event, d) => {
+                        this.selectArc(event.currentTarget, d.cellType, 'send');
                         document.dispatchEvent(new CustomEvent('cellSelected', {
                             detail: { cellName: this.cellName }
                         }));
