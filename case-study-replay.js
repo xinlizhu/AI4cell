@@ -7,20 +7,124 @@ window.addEventListener('load', async () => {
   const rows = await d3.csv('./js/components/pathSelection/Path/paths_summary_KJ_L4.csv');
   const paths = [9,14,12,32].map(id=>rows.find(p=>+p.path_id===id));
   const bar = document.createElement('div');
-  bar.style.cssText='padding:8px 18px;background:#edf3f7;display:flex;gap:12px;align-items:center;font:14px Arial';
+  bar.style.cssText='padding:8px 18px;background:#edf3f7;display:flex;flex-wrap:wrap;gap:12px;align-items:center;font:14px Arial';
   bar.classList.add('case-replay-controls');
   bar.style.marginTop='64px';
   bar.textContent='Case study · E9.5 · '; document.querySelector('.main-container').after(bar);
   const status=document.createElement('span'); status.style.marginLeft='auto';
-  function button(label, fn){const b=document.createElement('button');b.textContent=label;b.style.cssText='padding:6px 12px;cursor:pointer';b.onclick=async()=>{status.textContent='Loading…';await fn();status.textContent='Ready';};bar.append(b);}
+  function button(label, fn){
+    const b=document.createElement('button');b.textContent=label;b.style.cssText='padding:6px 12px;cursor:pointer';
+    b.onclick=async()=>{
+      const buttons=[...bar.querySelectorAll('button')];buttons.forEach(el=>el.disabled=true);
+      status.textContent='Loading…';
+      try {await fn();status.textContent='Ready';}
+      catch(error){console.error(error);status.textContent='加载失败，请重试';}
+      finally {buttons.forEach(el=>el.disabled=false);}
+    };bar.append(b);
+  }
+  const liveCharts=()=> (window.__lineageCharts || []).filter(ch=>ch.svg?.node()?.isConnected);
+  const closeGlyphCapture=()=>document.querySelector('.case-glyph-capture')?.remove();
+  async function showTree(selected, rootOnly=false){
+    closeGlyphCapture();
+    window.lineageVis.clearLineageView();
+    document.dispatchEvent(new CustomEvent('pathSelected',{detail:{selectedPath:selected,isMultiple:true}}));
+    if(!rootOnly) for(const p of selected) document.dispatchEvent(new CustomEvent('treeNodeSelected',{detail:{chain:descriptors(p).map(d=>d.label),paths:[p]}}));
+    const charts=liveCharts();
+    let timer;
+    try {
+      await Promise.race([
+        Promise.all(charts.map(ch=>ch.dataLoaded)),
+        new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Glyph loading timed out')),30000);})
+      ]);
+    } finally {clearTimeout(timer);}
+    if(!charts.length || charts.some(ch=>!ch.data?.length)) throw new Error('Glyph data is unavailable');
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    window.lineageVis.fitTree();
+  }
+  let captureSerial=0;
+  function cloneGlyph(source){
+    // Copy the rendered geometry, including the shared angular slots and gaps.
+    // Rescaling/rebuilding a chart here changes what the screenshot represents.
+    const copy=source.cloneNode(true);
+    const prefix=`capture-${++captureSerial}-`;
+    const ids=new Map();
+    for(const el of [copy,...copy.querySelectorAll('[id]')]){
+      if(el.id){ids.set(el.id,prefix+el.id);el.id=prefix+el.id;}
+    }
+    for(const el of [copy,...copy.querySelectorAll('*')]){
+      for(const attr of [...el.attributes]){
+        let value=attr.value;
+        if(attr.localName==='href' && ids.has(value.slice(1))) value='#'+ids.get(value.slice(1));
+        value=value.replace(/url\(#([^)]*)\)/g,(match,id)=>ids.has(id)?`url(#${ids.get(id)})`:match);
+        if(value!==attr.value) el.setAttributeNS(attr.namespaceURI,attr.name,value);
+      }
+    }
+    // SVG clones do not inherit D3 fade-in timers. Capture their settled state.
+    copy.querySelectorAll('.cell-location-mini, .neighbor-highlight-layer').forEach(el=>el.setAttribute('opacity','1'));
+    return copy;
+  }
+  async function showGlyphCapture(selected, rootOnly=false, neighbor=null){
+    closeGlyphCapture();
+    const keyOf=ch=>ch.svg.node().closest('.branch-chart')?.dataset.key;
+    const requiredKeys=[...new Set(paths.flatMap(p=>{
+      const chain=descriptors(p).map(d=>d.label);
+      return chain.map((_,i)=>chain.slice(0,i+1).join('->'));
+    }))];
+    // Keep all original charts mounted: their presence determines both the
+    // arc capacity and intensity scales. Only build the full case if missing.
+    if(!requiredKeys.every(key=>liveCharts().some(ch=>keyOf(ch)===key))){
+      await showTree(paths);
+    }
+    const chain=descriptors(selected[0]).map(d=>d.label);
+    const keys=rootOnly?[chain[0]]:chain.map((_,i)=>chain.slice(0,i+1).join('->'));
+    const charts=keys.map(key=>liveCharts().find(ch=>keyOf(ch)===key));
+    await Promise.all(charts.map(ch=>ch.dataLoaded));
+    const copies=[];
+    for(const chart of charts){
+      const source=chart.svg.node();
+      // Highlight through the original tissue-map implementation, then restore
+      // that map so closing the capture does not leave a synthetic hover behind.
+      const center=source.querySelector('.center-image');
+      const previousHighlights=[...center.querySelectorAll('.neighbor-highlight-layer')].map(el=>el.cloneNode(true));
+      let copy;
+      try {
+        chart._clearHighlight?.();
+        if(neighbor) await chart._highlightNeighbor(neighbor);
+        copy=cloneGlyph(source);
+      } finally {
+        chart._clearHighlight?.();
+        center.append(...previousHighlights);
+      }
+      copy.dataset.sourceKey=keyOf(chart);
+      copies.push(copy);
+    }
+    const host=document.querySelector('#lineageVisContainer');
+    const overlay=document.createElement('div');overlay.className='case-glyph-capture';
+    overlay.style.cssText='position:absolute;inset:0;z-index:10;background:white;display:flex;align-items:center;justify-content:center;padding:30px;box-sizing:border-box';
+    const size=Math.min(440,host.clientHeight-70,(host.clientWidth-60-36*(copies.length-1))/copies.length);
+    copies.forEach((copy,i)=>{
+      if(i){
+        const arrow=document.createElementNS('http://www.w3.org/2000/svg','svg');
+        arrow.setAttribute('viewBox','0 0 36 16');arrow.setAttribute('width','36');arrow.setAttribute('height','16');
+        arrow.style.flex='0 0 36px';
+        arrow.innerHTML='<path d="M0 8 H27" fill="none" stroke="#aeb9c4" stroke-width="2"/><path d="M27 4 L35 8 L27 12 Z" fill="#aeb9c4"/>';
+        overlay.append(arrow);
+      }
+      copy.setAttribute('width',String(size));copy.setAttribute('height',String(size));
+      copy.style.cssText=`width:${size}px;height:${size}px;flex:0 0 ${size}px;pointer-events:none`;
+      overlay.append(copy);
+    });
+    host.append(overlay);
+    host.scrollIntoView({block:'center',inline:'center'});
+  }
   const display = async index => {
     const cv=window.channelView; cv.selectedGene=null;cv.geneSelect.property('value','all');
     await cv.showLassoChannelHeatmap(descriptors(paths[index]),neighbors,'receive','Heart');
     cv.sortByNode=`Neural crest_${index===0?2:1}`;cv.sortDirection='desc';cv.renderFilteredHeatmap(cv.currentHeatmapData);
   };
   button('1 · Four trajectories',async()=>{
-    document.dispatchEvent(new CustomEvent('pathSelected',{detail:{selectedPath:paths,isMultiple:true}}));
-    for(const p of paths) document.dispatchEvent(new CustomEvent('treeNodeSelected',{detail:{chain:descriptors(p).map(d=>d.label),paths:[p]}}));
+    if(document.querySelector('.case-glyph-capture')) closeGlyphCapture();
+    else await showTree(paths);
   });
   button('2 · Compare NC / Mesenchyme',async()=>{
     document.dispatchEvent(new CustomEvent('clearNeighborDetails'));
@@ -52,9 +156,15 @@ window.addEventListener('load', async () => {
     close.title='Close hover detail';
     close.style.cssText='position:absolute;top:3px;right:4px;width:22px;height:22px;padding:0;border:0;background:transparent;color:#667;cursor:pointer;font:20px Arial;line-height:22px';
     close.onclick=()=>{inset.remove();chart._clearHighlight?.();};inset.append(close);
-    const svg=root.cloneNode(true);svg.setAttribute('width','190');svg.setAttribute('height','190');
-    svg.querySelectorAll('.neighbor-highlight-layer').forEach(el=>el.setAttribute('opacity','1'));
+    const svg=cloneGlyph(root);svg.setAttribute('width','190');svg.setAttribute('height','190');
     inset.append(svg);const note=document.createElement('div');note.textContent='Brain cells highlighted in tissue';inset.append(note);host.append(inset);
   });
+  const captureRow=document.createElement('div');captureRow.style.flexBasis='100%';bar.append(captureRow);
+  button('截图 A · 起始 NC',()=>showGlyphCapture(paths,true));
+  button('截图 B · NC → Brain → Notochord',()=>showGlyphCapture([paths[3]]));
+  button('截图 C · NC → Branchial arch → Heart → Connective tissue',()=>showGlyphCapture([paths[2]]));
+  for(const neighbor of ['Brain','Branchial arch','Notochord']) {
+    button(`起点高亮 · ${neighbor}`,()=>showGlyphCapture(paths,true,neighbor));
+  }
   bar.append(status);status.textContent='Ready';
 });

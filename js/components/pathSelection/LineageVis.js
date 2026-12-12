@@ -334,9 +334,8 @@ class LineageVis {
         defs.append('marker')
             .attr('id', 'lv-arrow')
             .attr('viewBox', '0 0 8 8')
-            // Anchor the marker at its tip so the final path tangent keeps the
-            // parent-to-child direction, including for branch connectors.
-            .attr('refX', 8)
+            // Attach the shaft to the arrow base; drawConnector reserves its 9px length.
+            .attr('refX', 0)
             .attr('refY', 4)
             .attr('markerWidth', 9)
             .attr('markerHeight', 9)
@@ -348,7 +347,7 @@ class LineageVis {
         defs.append('marker')
             .attr('id', 'lv-arrow-selected')
             .attr('viewBox', '0 0 8 8')
-            .attr('refX', 8)
+            .attr('refX', 0)
             .attr('refY', 4)
             .attr('markerWidth', 9)
             .attr('markerHeight', 9)
@@ -360,7 +359,7 @@ class LineageVis {
         defs.append('marker')
             .attr('id', 'lv-arrow-preview')
             .attr('viewBox', '0 0 8 8')
-            .attr('refX', 8)
+            .attr('refX', 0)
             .attr('refY', 4)
             .attr('markerWidth', 9)
             .attr('markerHeight', 9)
@@ -892,10 +891,13 @@ class LineageVis {
     }
 
     drawConnector(g, src, dst, junctionX = src.x + (dst.x - src.x) * .7) {
-        const controlX = (src.x + dst.x) / 2;
+        // The 9px marker extends from this endpoint to dst. Keeping the shaft
+        // behind the arrowhead prevents thick strokes protruding through its tip.
+        const shaftEndX = dst.x - 9;
+        const controlX = (src.x + shaftEndX) / 2;
         const pathData = Math.abs(dst.y - src.y) < .01
-            ? `M${src.x},${src.y} H${dst.x}`
-            : `M${src.x},${src.y} C${controlX},${src.y} ${controlX},${dst.y} ${dst.x},${dst.y}`;
+            ? `M${src.x},${src.y} H${shaftEndX}`
+            : `M${src.x},${src.y} C${controlX},${src.y} ${controlX},${dst.y} ${shaftEndX},${dst.y}`;
 
         return g.append('path')
             .attr('class', 'lv-connector')
@@ -904,7 +906,7 @@ class LineageVis {
             .attr('stroke', this.connectorColors.base)
             .attr('stroke-width', 2.8)
             .attr('marker-end', 'url(#lv-arrow)')
-            .attr('stroke-linecap', 'round')
+            .attr('stroke-linecap', 'butt')
             .attr('stroke-linejoin', 'round')
             .style('cursor','pointer')
             .style('pointer-events','stroke');
