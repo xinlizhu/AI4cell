@@ -41,6 +41,12 @@ window.addEventListener('load', async () => {
     await new Promise(resolve=>requestAnimationFrame(resolve));
     window.lineageVis.fitTree();
   }
+  async function showSubset(path){
+    // This is a real single-trajectory selection, not a static capture of the
+    // merged root. Keep the chart's own arc hover and channel drill-down handlers.
+    await showTree([path]);
+    document.querySelector('#lineageVisContainer').scrollIntoView({block:'center',inline:'center'});
+  }
   let captureSerial=0;
   function cloneGlyph(source){
     // Copy the rendered geometry, including the shared angular slots and gaps.
@@ -166,5 +172,7 @@ window.addEventListener('load', async () => {
   for(const neighbor of ['Brain','Branchial arch','Notochord']) {
     button(`起点高亮 · ${neighbor}`,()=>showGlyphCapture(paths,true,neighbor));
   }
+  button('核对 · Brain 子集',()=>showSubset(paths[3]));
+  button('核对 · Branchial arch 子集',()=>showSubset(paths[2]));
   bar.append(status);status.textContent='Ready';
 });
