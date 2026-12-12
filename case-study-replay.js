@@ -24,11 +24,14 @@ window.addEventListener('load', async () => {
   }
   const liveCharts=()=> (window.__lineageCharts || []).filter(ch=>ch.svg?.node()?.isConnected);
   const closeGlyphCapture=()=>document.querySelector('.case-glyph-capture')?.remove();
-  async function showTree(selected, rootOnly=false){
+  async function showTree(selected, rootOnly=false, visibleBranches=null){
     closeGlyphCapture();
     window.lineageVis.clearLineageView();
     document.dispatchEvent(new CustomEvent('pathSelected',{detail:{selectedPath:selected,isMultiple:true}}));
-    if(!rootOnly) for(const p of selected) document.dispatchEvent(new CustomEvent('treeNodeSelected',{detail:{chain:descriptors(p).map(d=>d.label),paths:[p]}}));
+    if(!rootOnly) {
+      const branches=visibleBranches || selected.map(p=>({chain:descriptors(p).map(d=>d.label),paths:[p]}));
+      for(const branch of branches) document.dispatchEvent(new CustomEvent('treeNodeSelected',{detail:branch}));
+    }
     const charts=liveCharts();
     let timer;
     try {
@@ -46,6 +49,23 @@ window.addEventListener('load', async () => {
     // merged root. Keep the chart's own arc hover and channel drill-down handlers.
     await showTree([path]);
     document.querySelector('#lineageVisContainer').scrollIntoView({block:'center',inline:'center'});
+  }
+  async function showNCSummary(){
+    // Reproduce selecting the NC -> NC branch and the terminal Brain in
+    // NC -> Brain -> Brain within the NC-to-Brain trajectory summary.
+    // The merged root contains NC_1_14, NC_1_15, NC_1_17 and NC_1_7 once each.
+    const brainPaths=rows.filter(p=>type(p.start_node)==='Neural crest' && type(p.end_node)==='Brain');
+    const branches=[['Neural crest','Neural crest'],['Neural crest','Brain','Brain']].map(chain=>({
+      chain,
+      paths:brainPaths.filter(p=>{
+        const labels=descriptors(p).map(d=>d.label);
+        return chain.every((label,i)=>labels[i]===label);
+      })
+    }));
+    if(branches.some(branch=>!branch.paths.length)) throw new Error('NC summary trajectories are unavailable');
+    const selected=[...new Map(branches.flatMap(branch=>branch.paths).map(p=>[p.path_id,p])).values()];
+    await showTree(selected,false,branches);
+    document.querySelector('#lineageVisContainer').scrollIntoView({block:'center',inline:'start'});
   }
   let captureSerial=0;
   function cloneGlyph(source){
@@ -174,5 +194,6 @@ window.addEventListener('load', async () => {
   }
   button('核对 · Brain 子集',()=>showSubset(paths[3]));
   button('核对 · Branchial arch 子集',()=>showSubset(paths[2]));
+  button('核对 · NC 汇总信号',showNCSummary);
   bar.append(status);status.textContent='Ready';
 });
