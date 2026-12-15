@@ -19,6 +19,7 @@ export class ChannelView {
         this.channelDisplayCount = 20;
         this.availableGenes = new Set();
         this.currentHeatmapData = null;
+        this.hideHeatmapTooltip = this.hideHeatmapTooltip.bind(this);
         this.sortByNode = null; // 排序基准节点
         this.sortDirection = 'desc';
         
@@ -186,9 +187,24 @@ export class ChannelView {
                         cursor: pointer;
                     }
                     .heatmap-cell:hover {
-                        stroke: #666; /* 悬停时稍微突出 */
-                        stroke-width: 1.5; /* 悬停时稍微加粗 */
-                        filter: brightness(1.1); /* 悬停时稍微提亮 */
+                        stroke: #537f8c;
+                        stroke-width: 2;
+                        filter: drop-shadow(2px 2px 3px rgba(31, 57, 65, .25));
+                    }
+                    .heatmap-tooltip {
+                        position: fixed;
+                        z-index: 10000;
+                        pointer-events: none;
+                        box-sizing: border-box;
+                        width: max-content;
+                        max-width: min(320px, 100vw - 16px);
+                        overflow-wrap: anywhere;
+                        padding: 4px 9px;
+                        border: 2px solid #7896a5;
+                        border-radius: 10px;
+                        background: #fff;
+                        color: #111;
+                        font: 11px/1.6 Arial, sans-serif;
                     }
                     .heatmap-label {
                         font-size: 14px; /* 放大字体 */
@@ -936,6 +952,7 @@ export class ChannelView {
     }
 
     renderFilteredHeatmap(heatmapData) {
+        this.hideHeatmapTooltip();
         const { channels, nodes, intensityMap } = heatmapData;
         this.updateSortNodeOptions(nodes);
         
@@ -1277,31 +1294,8 @@ export class ChannelView {
                     .attr('fill', intensity > 0 ? colorScale(intensity) : '#fafcfc')
                     .attr('stroke', '#fff')
                     .attr('stroke-width', 0.35)
-                    .on('mouseover', function(event) {
-                        // 显示tooltip
-                        d3.select('body').selectAll('.heatmap-tooltip').remove();
-                        const tooltip = d3.select('body').append('div')
-                            .attr('class', 'heatmap-tooltip')
-                            .style('position', 'absolute')
-                            .style('background', 'rgba(0,0,0,0.8)')
-                            .style('color', 'white')
-                            .style('padding', '8px')
-                            .style('border-radius', '0px')
-                            .style('font-size', '12px')
-                            .style('pointer-events', 'none')
-                            .style('z-index', '1000')
-                            .html(`
-                                <strong>Node:</strong> ${node}<br>
-                                <strong>Channel:</strong> ${channel}<br>
-                                <strong>Intensity:</strong> ${intensity.toFixed(2)}×10⁻⁴
-                            `);
-
-                        tooltip.style('left', (event.pageX + 10) + 'px')
-                            .style('top', (event.pageY - 10) + 'px');
-                    })
-                    .on('mouseout', function() {
-                        d3.select('body').selectAll('.heatmap-tooltip').remove();
-                    });
+                    .on('mouseenter', event => this.showHeatmapTooltip(event.currentTarget, node, channel, intensity))
+                    .on('mouseleave', () => this.hideHeatmapTooltip());
             });
         });
         
@@ -1309,6 +1303,41 @@ export class ChannelView {
         const legendX = innerWidth - legendSpace / 2 - 15 / 2;
         this.addHeatmapLegend(heatmapGroup, colorScale, minIntensity, maxIntensity, 
             legendX, startY);
+    }
+
+    showHeatmapTooltip(cell, node, channel, intensity) {
+        this.hideHeatmapTooltip();
+        // Paint the hover outline and shadow above adjacent SVG cells.
+        d3.select(cell).raise();
+        const tooltip = d3.select('body').append('div')
+            .attr('class', 'heatmap-tooltip')
+            .attr('role', 'tooltip');
+        const fields = [['Node', node], ['Channel', channel], ['Intensity', `${intensity.toFixed(2)}×10⁻⁴`]];
+        for (const [label, value] of fields) {
+            const row = tooltip.append('div');
+            row.append('strong').text(`${label}: `);
+            row.append('span').text(value);
+        }
+
+        const rect = cell.getBoundingClientRect();
+        const { width, height } = tooltip.node().getBoundingClientRect();
+        const gap = 8;
+        const left = Math.min(rect.left + rect.width / 2 + gap, document.documentElement.clientWidth - width - gap);
+        const above = rect.top - height - gap;
+        const headerBottom = document.querySelector('.app-topbar')?.getBoundingClientRect().bottom || 0;
+        const top = above >= headerBottom + gap ? above : rect.bottom + gap;
+        tooltip.style('left', `${Math.max(gap, left)}px`)
+            .style('top', `${Math.min(top, document.documentElement.clientHeight - height - gap)}px`);
+
+        this.heatmapTooltip = tooltip;
+        document.addEventListener('scroll', this.hideHeatmapTooltip, true);
+    }
+
+    hideHeatmapTooltip() {
+        if (!this.heatmapTooltip) return;
+        this.heatmapTooltip.remove();
+        this.heatmapTooltip = null;
+        document.removeEventListener('scroll', this.hideHeatmapTooltip, true);
     }
 
     addHeatmapLegend(parentGroup, colorScale, minValue, maxValue, x, y) {
