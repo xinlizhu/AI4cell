@@ -26,25 +26,7 @@ class CellSelectionTest {
 
     async loadData() {
         try {
-            const response = await fetch('./js/components/pathSelection/Path/cellcount_KJ.csv');
-            const csvText = await response.text();
-            const lines = csvText.trim().split('\n');
-            const headers = lines[0].split(',');
-
-            this.data = lines.slice(1).map(line => {
-                const values = line.split(',');
-                return {
-                    annotation: values[0],
-                    time1: parseInt(values[1]),
-                    time2: parseInt(values[2]),
-                    total: parseInt(values[3]),
-                    ratio: parseFloat(values[4]),
-                    out: parseInt(values[5]),
-                    in: parseInt(values[6]),
-                    outtype: parseInt(values[7]),
-                    intype: parseInt(values[8])
-                };
-            });
+            this.data = await d3.csv('./js/components/pathSelection/Path/cellcount_KJ.csv?v=20261216-unique-channels', d3.autoType);
 
             this.data.sort((a, b) => b.ratio - a.ratio);
             // data loaded
@@ -113,14 +95,25 @@ class CellSelectionTest {
             .attr('class', 'cell-row2');
 
         const metrics = ['out','in','outtype','intype'];
-        const labels = { out: 'O', in: 'I', outtype: 'oT', intype: 'iT' };
+        const labels = { out: 'O', in: 'I', outtype: 'O-CT', intype: 'I-CT' };
+        const descriptions = {
+            out: 'Distinct outgoing ligand–receptor channels across all neighbors',
+            in: 'Distinct incoming ligand–receptor channels across all neighbors',
+            outtype: 'Distinct neighboring cell types receiving signals from this type',
+            intype: 'Distinct neighboring cell types sending signals to this type'
+        };
         row2.selectAll('.cell-metric')
-            .data(d => metrics.map(k => ({ key: k, value: d[k] })))
+            .data(d => metrics.map(k => ({ key: k, value: d[k], limit: d.channel_limit })))
             .enter()
             .append('div')
             .attr('class', 'cell-metric')
-            .attr('title', m => `${labels[m.key]}: ${m.value}`)
-            .text(m => `${labels[m.key]}:${m.value}`);
+            .attr('title', m => {
+                if (m.value == null) return 'No focal population data available at Level 4';
+                const scope = m.limit && (m.key === 'out' || m.key === 'in')
+                    ? ` (top ${m.limit} per node, neighbor type and direction)` : '';
+                return `${descriptions[m.key]}: ${m.value}${scope}`;
+            })
+            .text(m => `${labels[m.key]}:${m.value ?? 0}`);
 
         items.exit().remove();
         this.updateSelection();
