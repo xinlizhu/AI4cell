@@ -26,6 +26,12 @@ export class CellLocation {
 
     async load() {
         if (this.cache.loaded) return;
+        // All glyphs and the channel view share the same in-flight data load.
+        this.loading ??= this.loadCoordinates().finally(() => { this.loading = null; });
+        return this.loading;
+    }
+
+    async loadCoordinates() {
         const [annotation, embedding] = await Promise.all([
             d3.csv(this.annotationPath, d3.autoType),
             d3.csv(this.embeddingPath, d3.autoType)
@@ -62,6 +68,63 @@ export class CellLocation {
         const data = this.cache.merged.filter(d => d.embedding_level === lvl && d.x != null && d.y != null);
         this.cache.byLevel.set(lvl, data);
         return data;
+    }
+
+    async getNeighborhood(specificNames) {
+        await this.load();
+        const names = new Set(specificNames);
+        const targets = new Set();
+        const neighbors = new Map();
+        for (const name of names) {
+            const group = this.getGroupNeighborhood(name);
+            for (const cell of group.targets) targets.add(cell.cell_index);
+            for (const cell of group.neighbors) neighbors.set(cell.cell_index, cell);
+        }
+        // A focal cell in one group can also be a neighbor of another group.
+        for (const id of targets) neighbors.delete(id);
+        const counts = new Map();
+        for (const cell of neighbors.values()) {
+            counts.set(cell.annotation, (counts.get(cell.annotation) || 0) + 1);
+        }
+        return {
+            neighbors,
+            targetCount: targets.size,
+            totalCount: targets.size + neighbors.size,
+            rows: Array.from(counts, ([cell_type, cell_num]) => ({ cell_type, cell_num }))
+                .sort((a, b) => a.cell_type.localeCompare(b.cell_type))
+        };
+    }
+
+    getGroupNeighborhood(name) {
+        // Match pythonthings/all2.py before taking the union across groups.
+        const radius = 10;
+        const cells = this.getLevelData();
+        this.groups ??= d3.group(cells, d => d.annotation_time_embedding);
+        this.neighborhoods ??= new Map();
+        if (this.neighborhoods.has(name)) return this.neighborhoods.get(name);
+        const targets = this.groups.get(name);
+        if (!targets?.length) throw new Error(`Unknown cell population: ${name}`);
+        this.tree ??= d3.quadtree(cells, d => d.x, d => d.y);
+        const nearby = new Set();
+        for (const center of targets) {
+            this.tree.visit((node, x0, y0, x1, y1) => {
+                if (x0 > center.x + radius || x1 < center.x - radius ||
+                    y0 > center.y + radius || y1 < center.y - radius) return true;
+                if (!node.length) {
+                    // A leaf may hold several distinct cells at identical coordinates.
+                    for (let leaf = node; leaf; leaf = leaf.next) {
+                        const cell = leaf.data;
+                        if (cell.time !== center.time || cell.embedding_index === center.embedding_index) continue;
+                        const distance2 = (cell.x - center.x) ** 2 + (cell.y - center.y) ** 2;
+                        if (distance2 <= radius ** 2) nearby.add(cell);
+                    }
+                }
+                return false;
+            });
+        }
+        const group = { targets, neighbors: nearby };
+        this.neighborhoods.set(name, group);
+        return group;
     }
 
     /**
@@ -157,7 +220,8 @@ export class CellLocation {
             const levelData = this.getLevelData(level);
             const size = opts.size ?? 80;
 
-            const data = levelData.filter(d => (d.annotation || '').split('_')[0] === neighborType);
+            const data = levelData.filter(d => d.annotation === neighborType &&
+                (!opts.neighbors || opts.neighbors.has(d.cell_index)));
             if (data.length === 0) return;
 
             const xExtent = d3.extent(levelData, d => d.x);
@@ -190,3 +254,5 @@ export class CellLocation {
         groupSel.selectAll('.neighbor-highlight-layer').remove();
     }
 }
+
+export const cellLocation = new CellLocation();

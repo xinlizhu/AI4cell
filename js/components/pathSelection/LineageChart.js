@@ -1,4 +1,4 @@
-import { CellLocation } from './CellLocation.js';
+import { cellLocation } from './CellLocation.js?v=unique-neighbors';
 
 export class LineageChart {
     static viewBoxSize = 372;
@@ -56,9 +56,9 @@ export class LineageChart {
         }
         this.containerId = containerId;
         this.cellName = cellName;
-        this.detailedPaths = detailedPaths; // 详细路径信息或具体细胞数组
-        this.pathIndex = pathIndex; // 在路径中的位置
-        this.aggregateMode = Array.isArray(detailedPaths) && (typeof detailedPaths[0] === 'string');
+        const names = (detailedPaths ?? [cellName]).map(item => typeof item === 'string'
+            ? item : item?.path_string?.split(' -> ')[pathIndex]?.trim());
+        this.detailedPaths = [...new Set(names.filter(Boolean))];
         this.dataLoaded = new Promise((resolve, reject) => {
             this.resolveDataLoaded = resolve;
             this.rejectDataLoaded = reject;
@@ -204,104 +204,24 @@ export class LineageChart {
 
     async loadData() {
         try {
-            if (this.aggregateMode) {
-                await this.loadAggregateSpecificCells();
-            } else if (this.detailedPaths && this.pathIndex !== null) {
-                await this.loadMergedData();
-            } else {
-                await this.loadSingleData();
-            }
+            const names = this.detailedPaths;
+            if (!names.length) throw new Error('No focal populations for this node');
+            const [neighborhood, totals] = await Promise.all([
+                cellLocation.getNeighborhood(names),
+                Promise.all(names.map(name => d3.csv(
+                    `./js/components/pathSelection/Every_cell_info_withKJL4/${name}/${name}_total.csv`,
+                    d3.autoType
+                )))
+            ]);
+            this.neighbors = neighborhood.neighbors;
+            this.processData(this.calculateAggregatedTotalData(totals.flat()), neighborhood.rows);
+            this.drawChart();
+            await this.drawCenterImage();
+            this.resolveDataLoaded();
         } catch (e) {
             console.warn('LineageChart loadData error', e);
             this.handleLoadError();
         }
-    }
-
-    async loadAggregateSpecificCells() {
-        // detailedPaths 为具体细胞名称数组，聚合其 total/cell 数据
-        const totalAll = [];
-        const cellAll = [];
-        for (const cell of this.detailedPaths) {
-            try {
-                const totalPath = `./js/components/pathSelection/Every_cell_info_withKJL4/${cell}/${cell}_total.csv`;
-                const cellPath = `./js/components/pathSelection/Every_cell_info_withKJL4/${cell}/${cell}.csv`;
-                const totalData = await d3.csv(totalPath, d3.autoType);
-                const cellData = await d3.csv(cellPath, d3.autoType);
-                totalAll.push(...totalData);
-                cellAll.push(...cellData);
-            } catch (err) {
-                console.warn('聚合加载失败', cell, err);
-            }
-        }
-        const aggTotal = this.calculateAggregatedTotalData(totalAll);
-        const aggCell = this.calculateAggregatedCellData(cellAll);
-        this.processData(aggTotal, aggCell);
-        this.drawChart();
-        await this.drawCenterImage();
-        this.resolveDataLoaded();
-    }
-
-    async loadMergedData() {
-        // 获取该位置对应的所有具体细胞名称
-        // 兼容两种输入：
-        // 1) this.detailedPaths 为具体细胞名字符串数组
-        // 2) this.detailedPaths 为包含 path_string 的路径对象数组
-        const specificCellNames = (this.detailedPaths || [])
-            .map(item => {
-                if (typeof item === 'string') return item;
-                if (item && typeof item.path_string === 'string') {
-                    const nodes = item.path_string.split(' -> ');
-                    return nodes[this.pathIndex];
-                }
-                return null;
-            })
-            .filter(name => !!name);
-
-        if (specificCellNames.length === 0) {
-            throw new Error('No specific cell names found for this position');
-        }
-
-    // 加载所有相关细胞的数据并进行求和聚合（通讯强度与通道数量合计；平均强度取均值）
-        const allTotalData = [];
-        const allCellData = [];
-
-        for (const specificCellName of specificCellNames) {
-            try {
-                const totalPath = `./js/components/pathSelection/Every_cell_info_withKJL4/${specificCellName}/${specificCellName}_total.csv`;
-                const cellPath = `./js/components/pathSelection/Every_cell_info_withKJL4/${specificCellName}/${specificCellName}.csv`;
-
-                const totalData = await d3.csv(totalPath, d3.autoType);
-                const cellData = await d3.csv(cellPath, d3.autoType);
-
-                allTotalData.push(...totalData);
-                allCellData.push(...cellData);
-            } catch (error) {
-                console.warn(`Failed to load data for ${specificCellName}:`, error);
-            }
-        }
-
-    // 计算聚合值
-    const aggregatedTotalData = this.calculateAggregatedTotalData(allTotalData);
-    const aggregatedCellData = this.calculateAggregatedCellData(allCellData);
-
-    this.processData(aggregatedTotalData, aggregatedCellData);
-    this.drawChart();
-    await this.drawCenterImage();
-        this.resolveDataLoaded();
-    }
-
-    async loadSingleData() {
-        // 原有的加载逻辑
-        const totalPath = `./js/components/pathSelection/Every_cell_info_withKJL4/${this.cellName}/${this.cellName}_total.csv`;
-        const cellPath = `./js/components/pathSelection/Every_cell_info_withKJL4/${this.cellName}/${this.cellName}.csv`;
-
-        const totalData = await d3.csv(totalPath, d3.autoType);
-        const cellData = await d3.csv(cellPath, d3.autoType);
-
-        this.processData(totalData, cellData);
-    this.drawChart();
-    await this.drawCenterImage();
-        this.resolveDataLoaded();
     }
 
     calculateAggregatedTotalData(allTotalData) {
@@ -355,56 +275,17 @@ export class LineageChart {
         }));
     }
 
-    calculateAggregatedCellData(allCellData) {
-        // 按细胞类型分组：数量求和，以显示总体组成
-        const groupedData = {};
-        
-        allCellData.forEach(d => {
-            const key = d.cell_type;
-            if (!groupedData[key]) {
-                groupedData[key] = {
-                    cell_type: key,
-                    cell_num_sum: 0
-                };
-            }
-            
-            groupedData[key].cell_num_sum += d.cell_num || 0;
-        });
-
-        return Object.values(groupedData).map(group => ({
-            cell_type: group.cell_type,
-            cell_num: group.cell_num_sum
-        }));
-    }
-
-    processData(totalData, cellData) {
-    // 缓存原始数据用于后续指标模式切换完整重建
-    this._rawTotalDataRef = totalData;
-    this._rawCellDataRef = cellData;
-    if (!window.__neighborCellGlobalMax) window.__neighborCellGlobalMax = {};
-        const getBaseName = (name) => name.split('_')[0].toLowerCase();
-        const centerBaseName = getBaseName(this.cellName);
-
-        // 包含：不同类型 + 同类型且 cluster_id 不是 target（或没有 cluster_id 信息时默认包含）
-        const neighborCells = cellData.filter(d => {
-            const base = getBaseName(d.cell_type || '');
-            if (base !== centerBaseName) return true;
-            const cluster = (d.cluster_id || '').toString().toLowerCase();
-            return cluster !== 'target';
-        });
+    processData(totalData, neighborCells) {
+        this._rawTotalDataRef = totalData;
+        this._rawCellDataRef = neighborCells;
+        if (!window.__neighborCellGlobalMax) window.__neighborCellGlobalMax = {};
         const totalCells = d3.sum(neighborCells, d => d.cell_num);
+        const tempData = [];
+        neighborCells.forEach(cellInfo => {
+            const commData = totalData.find(d => d.邻居细胞 === cellInfo.cell_type);
+            const proportion = totalCells > 0 ? cellInfo.cell_num / totalCells : 0;
 
-    // 缓存用于指标切换
-
-    // 根据当前指标模式选择数值字段
-    // Shared thickness is assigned after rendering.
-
-    let tempData = [];
-    neighborCells.forEach(cellInfo => {
-            const commData = totalData.find(d => d.邻居细胞.toLowerCase() === cellInfo.cell_type.toLowerCase());
-            const proportion = totalCells > 0 ? (cellInfo.cell_num / totalCells) : 0;
-
-        if (commData) {
+            if (commData) {
                 // 当前模式对应的发送/接收值
                 const mVals = this._mapCommValues(commData, this.metricMode);
                 tempData.push({
@@ -726,37 +607,16 @@ export class LineageChart {
                 }));
             });
 
-        // 使用 CellLocation 渲染迷你位置散点（固定 L6）
         try {
-            if (!LineageChart._cellLocation) {
-                LineageChart._cellLocation = new CellLocation({ embeddingLevel: 4 });
-            }
-            // 计算该位置具体细胞集合
-            let specificCells = [];
-            if (this.detailedPaths && this.pathIndex !== null) {
-                specificCells = (this.detailedPaths || []).map(item => {
-                    if (typeof item === 'string') return item;
-                    if (item && typeof item.path_string === 'string') {
-                        const nodes = item.path_string.split(' -> ');
-                        return nodes[this.pathIndex];
-                    }
-                    return null;
-                }).filter(Boolean);
-            } else {
-                specificCells = [this.cellName];
-            }
-
-            await LineageChart._cellLocation.renderInto(centerGroup, specificCells, {
-                size: 80 * this.scaleFactor,
+            const size = 80 * this.scaleFactor;
+            await cellLocation.renderInto(centerGroup, this.detailedPaths, {
+                size,
                 baseType: this.cellName.split('_')[0]
             });
-
-            // 绑定高亮方法以便弧 hover 调用
-            const cellLoc = LineageChart._cellLocation;
-            this._highlightNeighbor = async (neighborType) => {
-                await cellLoc.setNeighborHighlight(centerGroup, neighborType, { size: 80 * this.scaleFactor });
-            };
-            this._clearHighlight = () => cellLoc.clearNeighborHighlight(centerGroup);
+            this._highlightNeighbor = neighborType => cellLocation.setNeighborHighlight(
+                centerGroup, neighborType, { size, neighbors: this.neighbors }
+            );
+            this._clearHighlight = () => cellLocation.clearNeighborHighlight(centerGroup);
         } catch (e) {
             // 降级占位
             centerGroup.append('text')
@@ -767,8 +627,6 @@ export class LineageChart {
                 .style('fill', '#999');
         }
 
-        // After existing rendering, overlay same-type count if aggregateMode
-    // 移除先前的文字提示，不再单独显示同型细胞数量
     }
 
     showTooltip(event, data, type) {

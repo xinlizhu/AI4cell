@@ -1,3 +1,5 @@
+import { cellLocation } from './CellLocation.js?v=unique-neighbors';
+
 export class ChannelView {
     constructor(containerId) {
         this.containerId = containerId;
@@ -643,39 +645,14 @@ export class ChannelView {
     }
 
     async getTotalCellCount(subTypes) {
-        let totalCellCount = 0;
-        
-        for (const subType of subTypes) {
-            try {
-                const filePath = `./js/components/pathSelection/Every_cell_info_withKJL4/${subType}/${subType}.csv`;
-                const response = await fetch(filePath);
-                
-                if (!response.ok) {
-                    continue;
-                }
-                
-                const csvText = await response.text();
-                const data = this.parseCSV(csvText);
-                
-                // 计算该subType的总细胞数
-                const cellCount = data.reduce((sum, row) => {
-                    return sum + (parseInt(row['cell_num']) || 0);
-                }, 0);
-                
-                totalCellCount += cellCount;
-                
-            } catch (error) {
-                // 忽略加载错误
-            }
-        }
-        
-        return Math.max(totalCellCount, 1); // 避免除以0
+        const { totalCount } = await cellLocation.getNeighborhood(subTypes);
+        return Math.max(totalCount, 1);
     }
 
     async loadAndMergeChannelData(subTypes, targetCellName, totalCellCount = 1) {
         const allChannelData = [];
-        
-        for (const subType of subTypes) {
+
+        for (const subType of new Set(subTypes)) {
             try {
                 const filePath = `./js/components/pathSelection/Every_cell_info_withKJL4/${subType}/${subType}_every_top_100.csv`;
                 const response = await fetch(filePath);
@@ -689,7 +666,7 @@ export class ChannelView {
                 
                 // 过滤出目标邻居细胞的数据
                 const targetData = data.filter(row => 
-                    row['邻居细胞'] && row['邻居细胞'].includes(targetCellName)
+                    row['邻居细胞'] === targetCellName
                 );
                 
                 allChannelData.push(...targetData);
