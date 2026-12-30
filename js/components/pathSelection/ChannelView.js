@@ -1,4 +1,5 @@
 import { cellLocation } from './CellLocation.js?v=unique-neighbors';
+import { getChannels, getNodeNames } from './CommunicationData.js?v=communication-headers';
 
 export class ChannelView {
     constructor(containerId) {
@@ -601,47 +602,7 @@ export class ChannelView {
     }
 
     async getSubTypes(cellName) {
-        // 根据细胞名称获取所有可能的子类型
-        const baseDir = './js/components/pathSelection/Every_cell_info_withKJL4';
-        const subTypes = [];
-
-        // 常见的子类型模式，根据实际数据减少范围
-        const possibleSubTypes = [];
-        
-        // 检查直接名称匹配
-        possibleSubTypes.push(cellName);
-        
-        // 检查带数字后缀的子类型，但限制范围以减少无效请求
-        // 基于观察，大部分子类型是 _1_X 格式
-        for (let i = 1; i <= 5; i++) {  // 减少从10到5
-            for (let j = 0; j <= 30; j++) {
-                possibleSubTypes.push(`${cellName}_${i}_${j}`);
-            }
-        }
-
-        let foundCount = 0;
-        
-        // 测试每个可能的子类型
-        for (const subType of possibleSubTypes) {
-            try {
-                const filePath = `${baseDir}/${subType}/${subType}_every_top_100.csv`;
-                const response = await fetch(filePath);
-                if (response.ok) {
-                    subTypes.push(subType);
-                    foundCount++;
-                } else {
-                    // 不记录404错误，减少console噪音
-                }
-            } catch (error) {
-                // 忽略文件不存在的错误，不打印日志
-            }
-        }
-
-        if (subTypes.length === 0) {
-            return [cellName]; // 返回原始名称作为fallback
-        }
-
-        return subTypes;
+        return getNodeNames(cellName);
     }
 
     async getTotalCellCount(subTypes) {
@@ -650,52 +611,8 @@ export class ChannelView {
     }
 
     async loadAndMergeChannelData(subTypes, targetCellName, totalCellCount = 1) {
-        const allChannelData = [];
-
-        for (const subType of new Set(subTypes)) {
-            try {
-                const filePath = `./js/components/pathSelection/Every_cell_info_withKJL4/${subType}/${subType}_every_top_100.csv`;
-                const response = await fetch(filePath);
-                
-                if (!response.ok) {
-                    continue;
-                }
-                
-                const csvText = await response.text();
-                const data = this.parseCSV(csvText);
-                
-                // 过滤出目标邻居细胞的数据
-                const targetData = data.filter(row => 
-                    row['邻居细胞'] === targetCellName
-                );
-                
-                allChannelData.push(...targetData);
-                
-            } catch (error) {
-                // 忽略加载错误
-            }
-        }
-
-        return this.mergeChannelData(allChannelData, totalCellCount);
-    }
-
-    parseCSV(csvText) {
-        const lines = csvText.trim().split('\n');
-        if (lines.length < 2) return [];
-        
-        const headers = lines[0].split(',');
-        const data = [];
-        
-        for (let i = 1; i < lines.length; i++) {
-            const values = lines[i].split(',');
-            const row = {};
-            headers.forEach((header, index) => {
-                row[header.trim()] = values[index] ? values[index].trim() : '';
-            });
-            data.push(row);
-        }
-        
-        return data;
+        const rows = await getChannels(subTypes, targetCellName);
+        return this.mergeChannelData(rows, totalCellCount);
     }
 
     mergeChannelData(allData, totalCellCount = 1) {
@@ -706,10 +623,10 @@ export class ChannelView {
         const channelMap = new Map();
 
         allData.forEach(row => {
-            const channel = row['通道'];
-            const direction = row['方向'];
-            const intensity = parseFloat(row['强度']) || 0;
-            const significance = parseFloat(row['显著性']) || 0;
+            const channel = row.interaction;
+            const direction = row.direction;
+            const intensity = parseFloat(row.strength) || 0;
+            const significance = parseFloat(row.p_value) || 0;
             
             if (!channel || !direction) return;
 
@@ -731,10 +648,10 @@ export class ChannelView {
                     significance: significance,
                     significanceSum: significance,
                     count: 1,
-                    neighborCell: row['邻居细胞'],
-                    targetCell: row['目标细胞'],
-                    neighborGene: row['邻居细胞基因'],
-                    targetGene: row['目标细胞基因']
+                    neighborCell: row.neighbor,
+                    targetCell: row.target_type,
+                    neighborGene: row.neighbor_gene,
+                    targetGene: row.target_gene
                 });
             }
         });

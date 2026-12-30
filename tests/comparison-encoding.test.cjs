@@ -4,7 +4,11 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const d3=require('../js/d3.v7.js');
 const ctx=vm.createContext({console, window:{}, document:{getElementById:()=>true},d3:{...d3,csv:async(file,parse)=>d3.csvParse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''),parse)}});
-vm.runInContext(fs.readFileSync('js/components/pathSelection/OverallCommChart.js','utf8').replace('export class OverallCommChart','globalThis.OverallCommChart = class OverallCommChart'),ctx);
+for (const file of ['CommunicationData', 'CellLocation', 'OverallCommChart']) {
+    vm.runInContext(fs.readFileSync('js/components/pathSelection/'+file+'.js','utf8')
+        .replace(/^import[^\n]*\n/gm,'').replace('export class OverallCommChart','globalThis.OverallCommChart = class OverallCommChart')
+        .replace(/^export /gm,''),ctx);
+}
 test('population counts target cells once, not surrounding cells',async()=>{
  const series=await ctx.computeThreeChartSeries([{label:'Neural crest',specificCells:['Neural crest_1_17','Neural crest_1_17']},{label:'Mesenchyme',specificCells:['Mesenchyme_1_27']}],['Heart'],'总强度');
  assert.deepEqual(Array.from(series.cellCountPositions,x=>x.totalCells),[170,238]);
@@ -17,7 +21,7 @@ test('comparison axes share maxima and shrink after a card is removed',()=>{
  ctx.document.getElementById=id=>id==='a';ctx.OverallCommChart.refreshVisible();assert.equal(a._sharedLimits.receive,100);
 });
 const glyphCtx=vm.createContext({console,window:{},d3});
-vm.runInContext(fs.readFileSync('js/components/pathSelection/LineageChart.js','utf8').replace(/^import[^\n]*\n/,'').replace('export class LineageChart','globalThis.LineageChart = class LineageChart'),glyphCtx);
+vm.runInContext(fs.readFileSync('js/components/pathSelection/LineageChart.js','utf8').replace(/^import[^\n]*\n/gm,'').replace('export class LineageChart','globalThis.LineageChart = class LineageChart'),glyphCtx);
 const makeGlyph=(send,receive,connected=true)=>Object.assign(Object.create(glyphCtx.LineageChart.prototype),{
  metricMode:'总强度',svg:{node:()=>({isConnected:connected,getBoundingClientRect:()=>({width:144})})},
  g:{selectAll:()=>({attr(){}})},data:send.map((v,i)=>({sendIntensity:v,receiveIntensity:receive[i]}))

@@ -1,4 +1,5 @@
-import { LineageChart } from './LineageChart.js?v=unique-neighbors';
+import { LineageChart } from './LineageChart.js?v=communication-headers';
+import { getTotals } from './CommunicationData.js?v=communication-headers';
 import { extractCellType as pvExtractType } from './PathView.js';
 
 class LineageVis {
@@ -1036,49 +1037,15 @@ class LineageVis {
     }
 
     async getAllNeighborCells(pathCellsOrDescriptors) {
-        const allNeighborTypes = new Set();
-
-        for (const item of pathCellsOrDescriptors) {
-            const specificCells = typeof item === 'string' ? [item] : (item.specificCells || []);
-            for (const cellName of specificCells) {
-                try {
-                    const totalPath = `./js/components/pathSelection/Every_cell_info_withKJL4/${cellName}/${cellName}_total.csv`;
-                    const totalData = await d3.csv(totalPath, d3.autoType);
-                    totalData.forEach(d => {
-                        if (d.邻居细胞 && !String(d.邻居细胞).endsWith('Target')) {
-                            allNeighborTypes.add(d.邻居细胞);
-                        }
-                    });
-                } catch (error) {
-                    console.warn(`无法加载${cellName}的数据:`, error);
-                }
-            }
+        const names = pathCellsOrDescriptors.flatMap(item =>
+            typeof item === 'string' ? [item] : item.specificCells || []);
+        const strengths = new Map();
+        for (const row of await getTotals(names)) {
+            const neighbor = row.neighbor;
+            if (neighbor.endsWith('_Target')) continue;
+            strengths.set(neighbor, (strengths.get(neighbor) || 0) + (row.total_sum || 0));
         }
-
-        const neighborsWithIntensity = [];
-        for (const neighborType of allNeighborTypes) {
-            let totalIntensity = 0;
-            for (const item of pathCellsOrDescriptors) {
-                const specificCells = typeof item === 'string' ? [item] : (item.specificCells || []);
-                for (const cellName of specificCells) {
-                    try {
-                        const totalPath = `./js/components/pathSelection/Every_cell_info_withKJL4/${cellName}/${cellName}_total.csv`;
-                        const totalData = await d3.csv(totalPath, d3.autoType);
-                        const neighborData = totalData.find(d => d.邻居细胞 === neighborType);
-                        if (neighborData) {
-                            totalIntensity += neighborData.通讯总强度 || 0;
-                        }
-                    } catch (error) {
-                        console.warn(`计算${neighborType}强度时出错:`, error);
-                    }
-                }
-            }
-            neighborsWithIntensity.push({ type: neighborType, totalIntensity });
-        }
-
-        return neighborsWithIntensity
-            .sort((a, b) => b.totalIntensity - a.totalIntensity)
-            .map(d => d.type);
+        return [...strengths.keys()].sort((a, b) => strengths.get(b) - strengths.get(a));
     }
 
     // 设置鼠标事件

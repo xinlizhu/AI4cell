@@ -6,42 +6,92 @@ const { test } = require('node:test');
 const d3 = require('../js/d3.v7.js');
 
 const root = path.resolve(__dirname, '..');
+const reads = [];
 const context = vm.createContext({
     window: {},
-    d3: { ...d3, csv: async (file, parse) => d3.csvParse(
-        fs.readFileSync(path.resolve(root, file), 'utf8').replace(/^\uFEFF/, ''), parse
-    ) },
-    console: { log() {}, warn() {} },
-    fetch: async url => {
-        const file = path.resolve(root, url);
-        return { ok: fs.existsSync(file), text: async () => fs.readFileSync(file, 'utf8') };
-    }
+    d3: { ...d3, csv: async (file, parse) => {
+        reads.push(file);
+        return d3.csvParse(fs.readFileSync(path.resolve(root, file), 'utf8').replace(/^\uFEFF/, ''), parse);
+    } },
+    console: { log() {}, warn() {} }
 });
+vm.runInContext(fs.readFileSync(path.join(root, 'js/components/pathSelection/CommunicationData.js'), 'utf8')
+    .replace(/^export /gm, ''), context);
 vm.runInContext(fs.readFileSync(path.join(root, 'js/components/pathSelection/CellLocation.js'), 'utf8')
     .replace('export class CellLocation', 'class CellLocation')
     .replace('export const cellLocation', 'globalThis.cellLocation'), context);
 vm.runInContext(fs.readFileSync(path.join(root, 'js/components/pathSelection/LineageChart.js'), 'utf8')
-    .replace(/^import[^\n]*\n/, '')
+    .replace(/^import[^\n]*\n/gm, '')
     .replace('export class LineageChart', 'globalThis.LineageChart = class LineageChart'), context);
 vm.runInContext(fs.readFileSync(path.join(root, 'js/components/pathSelection/ChannelView.js'), 'utf8')
-    .replace(/^import[^\n]*\n/, '')
+    .replace(/^import[^\n]*\n/gm, '')
     .replace('export class ChannelView', 'globalThis.ChannelView = class ChannelView'), context);
 
-function readRows(cell, suffix = '') {
-    const file = path.join(root, 'js/components/pathSelection/Every_cell_info_withKJL4', cell, `${cell}${suffix}.csv`);
-    return d3.csvParse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+function readTable(file) {
+    const csv = fs.readFileSync(path.join(root, 'js/components', file), 'utf8');
+    return d3.csvParse(csv.replace(/^\uFEFF/, ''));
 }
 
-test('each L4 neighborhood matches the individual export with targets excluded', async () => {
-    const names = d3.csvParse(fs.readFileSync(path.join(root,
-        'js/components/KJ/embedding_level4_names_only.csv'), 'utf8').replace(/^\uFEFF/, ''));
-    assert.equal(names.length, 32);
-    for (const { embedding_name: name } of names) {
+const dataDir = 'pathSelection/Every_cell_info_withKJL4';
+const totalsTable = readTable(`${dataDir}/total.csv`);
+const channelsTable = readTable(`${dataDir}/top100.csv`);
+const totalsByNode = d3.group(totalsTable, row => row.node_name);
+const channelsByNode = d3.group(channelsTable, row => row.node_name);
+const nodeNames = readTable('KJ/embedding_level4_names_only.csv').map(row => row.embedding_name);
+
+test('communication tables use the expected column names and order', () => {
+    assert.deepEqual(channelsTable.columns, [
+        'node_name', 'neighbor', 'direction', 'rank', 'interaction', 'target_type',
+        'target_gene', 'neighbor_gene', 'strength', 'p_value'
+    ]);
+    assert.deepEqual(totalsTable.columns, [
+        'node_name', 'neighbor', 'sent_count', 'received_count', 'total_count',
+        'sent_sum', 'received_sum', 'total_sum', 'sent_mean', 'received_mean', 'total_mean',
+        'received_per_cell', 'sent_per_cell', 'sent_count_per_cell', 'received_count_per_cell',
+        'total_count_per_cell'
+    ]);
+});
+
+test('both tables cover every L4 node and load once across concurrent requests', async () => {
+    assert.equal(nodeNames.length, 32);
+    for (const table of [totalsByNode, channelsByNode]) {
+        assert.deepEqual(new Set(table.keys()), new Set(nodeNames));
+    }
+    await Promise.all(nodeNames.map(async name => {
+        const totals = await context.getTotals([name, name]);
+        assert.deepEqual(Array.from(totals), totalsByNode.get(name).map(row => d3.autoType({ ...row })));
+        const groups = d3.group(channelsByNode.get(name), row => row.neighbor);
+        for (const [neighbor, rows] of groups) {
+            const channels = await context.getChannels([name, name], neighbor);
+            assert.deepEqual(Array.from(channels), rows);
+        }
+    }));
+    assert.ok((await context.getNodeNames('Connective tissue')).includes('Connective tissue_1_31'));
+    assert.deepEqual(reads.map(f => path.basename(f)), ['total.csv', 'top100.csv']);
+});
+
+// Independent spatial reference for the L4 export rule, without the UI's quadtree.
+const cells = d3.index(readTable('KJ/cell_annotation_all.csv'), r => r.cell_index);
+const level4 = readTable('KJ/cell_embedding_info.csv').filter(r => r.embedding_level === '4').map(r => {
+    const cell = cells.get(r.cell_index);
+    return { ...cell, x: +cell.x, y: Math.abs(cell.y), group: r.embedding_index,
+        name: `${cell.annotation}_${cell.time}_${r.embedding_index}` };
+});
+function referenceNeighborhood(name) {
+    const targets = level4.filter(c => c.name === name);
+    const neighbors = level4.filter(c => c.time === targets[0].time && c.group !== targets[0].group &&
+        targets.some(t => (c.x - t.x) ** 2 + (c.y - t.y) ** 2 <= 100));
+    return { targets, neighbors };
+}
+
+test('each L4 neighborhood matches the original radius rule with targets excluded', async () => {
+    for (const name of nodeNames) {
         const data = await context.cellLocation.getNeighborhood([name]);
-        const rows = readRows(name);
-        assert.equal(data.targetCount, +rows.find(r => r.cluster_id === 'target').cell_num);
+        const { targets, neighbors } = referenceNeighborhood(name);
+        assert.equal(data.targetCount, targets.length);
+        assert.deepEqual(new Set(data.neighbors.keys()), new Set(neighbors.map(c => +c.cell_index)), name);
         assert.deepEqual(Object.fromEntries(data.rows.map(r => [r.cell_type, r.cell_num])),
-            Object.fromEntries(rows.filter(r => r.cluster_id !== 'target').map(r => [r.cell_type, +r.cell_num])), name);
+            Object.fromEntries(d3.rollup(neighbors, rows => rows.length, r => r.annotation)), name);
     }
 });
 
@@ -65,8 +115,8 @@ test('merged glyph and channel normalization count overlapping neighborhoods onc
     assert.equal(await view.getTotalCellCount(repeated), 2488 + 443);
     const { intensityMap } = await view.collectLassoChannelDataByType(
         [{ label: 'Neural crest', specificCells: repeated }], ['Brain'], 'send');
-    const raw = d3.sum(names.flatMap(name => readRows(name, '_every_top_100'))
-        .filter(r => r['通道'] === 'IGF2_IGF1R' && r['邻居细胞'] === 'Brain' && r['方向'] === '发送'), r => +r['强度']);
+    const raw = d3.sum(names.flatMap(name => channelsByNode.get(name))
+        .filter(r => r.interaction === 'IGF2_IGF1R' && r.neighbor === 'Brain' && r.direction === '发送'), r => +r.strength);
     assert.ok(raw > 0);
     assert.ok(Math.abs(intensityMap.get('IGF2_IGF1R_Brain').intensities['Neural crest_0']
         - raw / 2931 * 10000) < 1e-10);
@@ -84,24 +134,25 @@ for (const count of [1, 2]) {
             const expectedChannels = new Set();
 
             cells.forEach((cell, index) => {
-                const rows = readRows(cell, '_every_top_100').filter(row => row['邻居细胞'] === 'Brain');
-                const selected = rows.filter(row => row['方向'] === csvDirection);
+                const rows = channelsByNode.get(cell).filter(row => row.neighbor === 'Brain');
+                const selected = rows.filter(row => row.direction === csvDirection);
                 assert.ok(selected.length > 0);
                 assert.notDeepEqual(
-                    selected.map(row => [row['通道'], row['强度']]),
-                    rows.filter(row => row['方向'] !== csvDirection).map(row => [row['通道'], row['强度']])
+                    selected.map(row => [row.interaction, row.strength]),
+                    rows.filter(row => row.direction !== csvDirection).map(row => [row.interaction, row.strength])
                 );
-                const totalCells = d3.sum(readRows(cell), row => +row.cell_num);
-                const expected = d3.rollup(selected, group => d3.sum(group, row => +row['强度']), row => row['通道']);
+                const { targets, neighbors } = referenceNeighborhood(cell);
+                const totalCells = targets.length + neighbors.length;
+                const expected = d3.rollup(selected, group => d3.sum(group, row => +row.strength), row => row.interaction);
                 for (const [channel, intensity] of expected) {
                     const key = `${channel}_Brain`;
                     expectedChannels.add(key);
                     const result = actual.intensityMap.get(key);
-                    const source = selected.find(row => row['通道'] === channel);
+                    const source = selected.find(row => row.interaction === channel);
                     assert.ok(result, `Missing ${key}`);
                     assert.ok(Math.abs(result.intensities[`Neural crest_${index}`] - intensity / totalCells * 10000) < 1e-10);
-                    assert.equal(result.targetGene, source['目标细胞基因']);
-                    assert.equal(result.neighborGene, source['邻居细胞基因']);
+                    assert.equal(result.targetGene, source.target_gene);
+                    assert.equal(result.neighborGene, source.neighbor_gene);
                 }
             });
             assert.deepEqual([...actual.channels].sort(), [...expectedChannels].sort());

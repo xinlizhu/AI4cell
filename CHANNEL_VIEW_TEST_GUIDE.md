@@ -64,13 +64,11 @@
 
 ## 数据文件路径格式
 ```
-./js/components/pathSelection/Every_cell_info_withKJL4/${cellType}/${cellType}_every_top_10.csv
+./js/components/pathSelection/Every_cell_info_withKJL4/total.csv
+./js/components/pathSelection/Every_cell_info_withKJL4/top100.csv
 ```
 
-例如：
-- `Neural crest_1_2_every_top_10.csv`
-- `Neural crest_1_3_every_top_10.csv`
-- `Brain_1_0_every_top_10.csv`
+在浏览器网络面板检查每张表是否只加载一次。切换节点后，网页按首列 `node_name`（如 `Neural crest_1_2`、`Neural crest_1_3` 或 `Brain_1_0`）查找数据，无需再请求各节点子目录。
 
 ## 预期效果
 点击 Neural crest 节点到 Branchial arch 的外弧，应该显示：

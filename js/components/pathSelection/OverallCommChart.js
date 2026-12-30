@@ -1,4 +1,7 @@
 
+import { cellLocation } from './CellLocation.js?v=unique-neighbors';
+import { getTotals } from './CommunicationData.js?v=communication-headers';
+
 // 计算三个独立图表的数据：细胞总数、发送通信、接收通信
 async function computeThreeChartSeries(pathCellsOrDescriptors, neighborCells, metricMode) {
     const descriptors = pathCellsOrDescriptors.map(item => (
@@ -6,6 +9,7 @@ async function computeThreeChartSeries(pathCellsOrDescriptors, neighborCells, me
     ));
 
     const neighborSet = new Set(Array.isArray(neighborCells) ? neighborCells : []);
+    const filterNeighbors = neighborSet.size > 0;
     const cellCountPositions = []; // 细胞总数数据
     const receivePositions = []; // 接收通信数据
     const sendPositions = [];    // 发送通信数据
@@ -14,17 +18,17 @@ async function computeThreeChartSeries(pathCellsOrDescriptors, neighborCells, me
     const mapVals = (row) => {
         switch (mode) {
             case '通道数':
-                return { send: (+row['发送通道数'] || 0), recv: (+row['接收通道数'] || 0) };
-            case '平均通道数':Nodes:
-                return { send: (+row['平均发送通道数'] || 0), recv: (+row['平均接收通道数'] || 0) };
+                return { send: (+row.sent_count || 0), recv: (+row.received_count || 0) };
+            case '平均通道数':
+                return { send: (+row.sent_count_per_cell || 0), recv: (+row.received_count_per_cell || 0) };
             case '平均通道强度':
-                return { send: (+row['发送平均强度'] || 0), recv: (+row['接收平均强度'] || 0) };
+                return { send: (+row.sent_mean || 0), recv: (+row.received_mean || 0) };
             case '细胞接收强度':
             case '细胞平均强度':
-                return { send: (+row['细胞发送平均强度'] || 0), recv: (+row['细胞接收平均强度'] || 0) };
+                return { send: (+row.sent_per_cell || 0), recv: (+row.received_per_cell || 0) };
             case '总强度':
             default:
-                return { send: (+row['发送总强度'] || 0), recv: (+row['接收总强度'] || 0) };
+                return { send: (+row.sent_sum || 0), recv: (+row.received_sum || 0) };
         }
     };
 
@@ -32,34 +36,18 @@ async function computeThreeChartSeries(pathCellsOrDescriptors, neighborCells, me
         const desc = descriptors[i];
         const totalsReceive = {}; // { neighbor: receiveVal }
         const totalsSend = {};    // { neighbor: sendVal }
-        let totalCellCount = 0;   // 该位置的总细胞数
-
-        for (const sc of new Set(desc.specificCells)) {
-            // 读取细胞总数
-            const cellCsv = `./js/components/pathSelection/Every_cell_info_withKJL4/${sc}/${sc}.csv`;
-            try {
-                const cellRows = await d3.csv(cellCsv, d3.autoType);
-                totalCellCount += d3.sum(cellRows.filter(d => d.cluster_id === 'target'), d => d.cell_num || 0);
-            } catch (e) {
-                console.warn('读取细胞数据失败（忽略该 specificCell）:', cellCsv, e);
-            }
-
-            // 读取通信数据
-            const totalCsv = `./js/components/pathSelection/Every_cell_info_withKJL4/${sc}/${sc}_total.csv`;
-            try {
-                const rows = await d3.csv(totalCsv, d3.autoType);
-                for (const r of rows) {
-                    const n = r['邻居细胞'];
-                    if (!n) continue;
-                    if (neighborSet.size > 0 && !neighborSet.has(n)) continue;
-                    if (neighborSet.size === 0) neighborSet.add(n);
-                    const { send: sendVal, recv: recvVal } = mapVals(r);
-                    totalsSend[n] = (totalsSend[n] || 0) + sendVal;
-                    totalsReceive[n] = (totalsReceive[n] || 0) + recvVal;
-                }
-            } catch (e) {
-                console.warn('读取通信数据失败（忽略该 specificCell）:', totalCsv, e);
-            }
+        const [neighborhood, rows] = await Promise.all([
+            cellLocation.getNeighborhood(desc.specificCells),
+            getTotals(desc.specificCells)
+        ]);
+        const totalCellCount = neighborhood.targetCount;
+        for (const row of rows) {
+            const n = row.neighbor;
+            if (n.endsWith('_Target') || (filterNeighbors && !neighborSet.has(n))) continue;
+            neighborSet.add(n);
+            const { send, recv } = mapVals(row);
+            totalsSend[n] = (totalsSend[n] || 0) + send;
+            totalsReceive[n] = (totalsReceive[n] || 0) + recv;
         }
 
         // 细胞总数数据

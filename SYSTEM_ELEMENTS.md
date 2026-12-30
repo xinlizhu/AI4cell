@@ -43,7 +43,7 @@ EcoCell 用于观察细胞类型之间的轨迹关系和细胞间通信。系统
 
 合并同一细胞类型的所有 Level 4 中心群，排除中心群自身的 `_Target` 行，保留同类型的其他邻居群。发送和接收分别统计。每个方向内，O/I 按完整通道名去重，同一通道出现在多个节点或多个邻居类型中都只计一次。O-CT/I-CT 按邻居细胞类型去重。没有中心群数据时，四项指标均显示 0，悬停提示说明数据缺失。
 
-在项目根目录运行 `python pythonthings/build_cell_summary.py` 可使用与热图相同的 `*_every_top_100.csv` 明细刷新汇总表。每个节点、邻居类型和方向最多保留强度最高的 100 条记录，再合并去重。此时 `channel_limit` 为 100，O/I 可能低于全量结果。若有完整的 CellPhoneDB 输出，运行 `python pythonthings/build_cell_summary.py --source-dir <结果根目录>`，每个节点子目录应含一个 `*significant_means*.txt`。此时直接统计强度大于零的通道，不限制排名，`channel_limit` 留空。
+在项目根目录运行 `python pythonthings/build_cell_summary.py` 可使用与热图相同的 `top100.csv` 明细刷新汇总表。每个节点、邻居类型和方向最多保留强度最高的 100 条记录，再合并去重。此时 `channel_limit` 为 100，O/I 可能低于全量结果。若有完整的 CellPhoneDB 输出，运行 `python pythonthings/build_cell_summary.py --source-dir <结果根目录>`，每个节点子目录应含一个 `*significant_means*.txt`。此时直接统计强度大于零的通道，不限制排名，`channel_limit` 留空。
 
 ### 3.2 Cell Trajectory Summary
 
@@ -139,11 +139,11 @@ Path Pattern Tree 是具体路径的选择器。它显示所选起点和终点�
 
 | Metric 控件 | 发送值 | 接收值 | 适合回答的问题 |
 | --- | --- | --- | --- |
-| Total Intensity | `发送总强度` | `接收总强度` | 当前节点整体发送或接收通信有多强 |
-| Channel Count | `发送通道数` | `接收通道数` | 当前节点使用了多少条通信通道 |
-| Avg Channel Count | `平均发送通道数` | `平均接收通道数` | 平均到单个细胞后，每个细胞涉及多少通道 |
-| Avg Channel Intensity | `发送平均强度` | `接收平均强度` | 单条通道的平均通信强度 |
-| Cell Avg Intensity | `细胞发送平均强度` | `细胞接收平均强度` | 平均到单个细胞后的发送或接收强度 |
+| Total Intensity | `sent_sum` | `received_sum` | 当前节点整体发送或接收通信有多强 |
+| Channel Count | `sent_count` | `received_count` | 当前节点使用了多少条通信通道 |
+| Avg Channel Count | `sent_count_per_cell` | `received_count_per_cell` | 平均到单个细胞后，每个细胞涉及多少通道 |
+| Avg Channel Intensity | `sent_mean` | `received_mean` | 单条通道的平均通信强度 |
+| Cell Avg Intensity | `sent_per_cell` | `received_per_cell` | 平均到单个细胞后的发送或接收强度 |
 
 切换 Metric 后，所有已经显示的环图和下方的总体通信图会使用同一个指标重新绘制。弧段厚度主要用于比较大小，不建议把不同 Metric 下的厚度直接当作同一种量比较。
 
@@ -251,19 +251,24 @@ Path Pattern Tree 是具体路径的选择器。它显示所选起点和终点�
 
 ### 6.3 通道数据字段
 
+网页从 `js/components/pathSelection/Every_cell_info_withKJL4/` 按需读取两张表。环图和比较图使用 `total.csv`，热图和小提琴图使用 `top100.csv`。两张表首列均为 `node_name`，每个页面按节点建立索引并复用已加载的数据。中心细胞数和空间邻居使用 KJ 细胞注释与分组数据。
+
+日常直接维护两张总表。更改通道明细后可按 3.1 节刷新左侧统计。只有在需要用新导出的分节点文件完整替换两张总表时，才运行 `python pythonthings/merge_communication.py --source-dir <外部分节点目录>`。该命令会覆盖总表中的现有修改。
+
 右栏使用的通道数据包含以下字段：
 
 | 界面或数据元素 | 字段 | 含义 |
 | --- | --- | --- |
-| 邻居细胞 | `邻居细胞` | 与当前细胞发生通信的邻居细胞类型 |
-| 方向 | `方向` | `发送` 表示当前细胞向邻居发送；`接收` 表示当前细胞从邻居接收 |
-| 排名 | `排名` | 原始通道排名 |
-| 通道 | `通道` | 配体-受体通道名称，例如 `IGF2_IGF1R` |
-| 目标细胞 | `目标细胞` | 当前分析中的目标细胞类型 |
-| 目标细胞基因 | `目标细胞基因` | 目标细胞一侧的配体或受体基因 |
-| 邻居细胞基因 | `邻居细胞基因` | 邻居细胞一侧的配体或受体基因 |
-| 强度 | `强度` | 该通道的原始通信强度 |
-| 显著性 | `显著性` | 该通道的统计显著性指标 |
+| 节点标识 | `node_name` | 来源节点，例如 `Neural crest_1_14` |
+| 邻居细胞 | `neighbor` | 与当前细胞发生通信的邻居细胞类型 |
+| 方向 | `direction` | `发送` 表示当前细胞向邻居发送；`接收` 表示当前细胞从邻居接收 |
+| 排名 | `rank` | 原始通道排名 |
+| 通道 | `interaction` | 配体-受体通道名称，例如 `IGF2_IGF1R` |
+| 目标细胞 | `target_type` | 当前分析中的目标细胞类型 |
+| 目标细胞基因 | `target_gene` | 目标细胞一侧的配体或受体基因 |
+| 邻居细胞基因 | `neighbor_gene` | 邻居细胞一侧的配体或受体基因 |
+| 强度 | `strength` | 该通道的原始通信强度 |
+| 显著性 | `p_value` | 该通道的统计显著性指标 |
 
 环图与通道视图使用相同的空间邻域。每个 Level 4 中心群沿用原始邻域规则，选取同一时间点内、距离任一中心细胞不超过 10 且嵌入索引不同的细胞。合并节点时按 `cell_index` 取邻居并集，再排除该节点的所有中心细胞。同类型的其他邻居仍保留。弧长、Cell Count 和地图高亮均使用这批邻居。不同路径位置分别计算。
 

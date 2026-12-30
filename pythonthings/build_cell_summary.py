@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+from collections import defaultdict
 from pathlib import Path
 
 
@@ -15,11 +16,14 @@ def read_rows(path):
         return list(csv.DictReader(stream))
 
 
-def exported_channels(name):
-    folder = PATH_SELECTION / "Every_cell_info_withKJL4" / name
+def exported_channels():
+    by_node = defaultdict(list)
     directions = {"发送": "out", "接收": "in"}
-    for row in read_rows(folder / f"{name}_every_top_100.csv"):
-        yield directions[row["方向"].strip()], row["邻居细胞"].strip(), row["通道"].strip()
+    for row in read_rows(PATH_SELECTION / "Every_cell_info_withKJL4" / "top100.csv"):
+        by_node[row["node_name"]].append(
+            (directions[row["direction"].strip()], row["neighbor"].strip(), row["interaction"].strip())
+        )
+    return dict(by_node)
 
 
 def full_channels(source_dir, name):
@@ -71,9 +75,10 @@ def main():
     cells = read_rows(SUMMARY)
     populations = {cell["annotation"]: [] for cell in cells}
     names = read_rows(COMPONENTS / "KJ" / "embedding_level4_names_only.csv")
+    channels = None if source_dir else exported_channels()
     for name in sorted({row["embedding_name"] for row in names}):
         annotation = name.rsplit("_", 2)[0]
-        rows = full_channels(source_dir, name) if source_dir else exported_channels(name)
+        rows = full_channels(source_dir, name) if source_dir else channels[name]
         populations[annotation].append(rows)
 
     for cell in cells:

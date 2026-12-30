@@ -1,4 +1,4 @@
-import { OverallCommChart } from '../pathSelection/OverallCommChart.js?v=20261211-comparison-titles';
+import { OverallCommChart } from '../pathSelection/OverallCommChart.js?v=communication-headers';
 
 class NeighborDetailsPanel {
     constructor(containerId) {

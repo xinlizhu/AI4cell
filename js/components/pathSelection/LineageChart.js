@@ -1,4 +1,5 @@
 import { cellLocation } from './CellLocation.js?v=unique-neighbors';
+import { getTotals } from './CommunicationData.js?v=communication-headers';
 
 export class LineageChart {
     static viewBoxSize = 372;
@@ -208,13 +209,10 @@ export class LineageChart {
             if (!names.length) throw new Error('No focal populations for this node');
             const [neighborhood, totals] = await Promise.all([
                 cellLocation.getNeighborhood(names),
-                Promise.all(names.map(name => d3.csv(
-                    `./js/components/pathSelection/Every_cell_info_withKJL4/${name}/${name}_total.csv`,
-                    d3.autoType
-                )))
+                getTotals(names)
             ]);
             this.neighbors = neighborhood.neighbors;
-            this.processData(this.calculateAggregatedTotalData(totals.flat()), neighborhood.rows);
+            this.processData(this.calculateAggregatedTotalData(totals), neighborhood.rows);
             this.drawChart();
             await this.drawCenterImage();
             this.resolveDataLoaded();
@@ -225,54 +223,25 @@ export class LineageChart {
     }
 
     calculateAggregatedTotalData(allTotalData) {
-        // 按邻居细胞类型分组：强度/通道做求和，平均强度做均值
-        const groupedData = {};
-        
-        allTotalData.forEach(d => {
-            const key = d.邻居细胞;
-            if (!groupedData[key]) {
-                groupedData[key] = {
-                    邻居细胞: key,
-                    发送总强度_sum: 0,
-                    接收总强度_sum: 0,
-                    通讯总强度_sum: 0,
-                    发送通道数_sum: 0,
-                    接收通道数_sum: 0,
-                    发送平均强度_sum: 0,
-                    接收平均强度_sum: 0,
-            细胞接收平均强度_sum: 0,
-            细胞发送平均强度_sum: 0,
-                    count: 0
-                };
-            }
-            
-            groupedData[key].发送总强度_sum += d.发送总强度 || 0;
-            groupedData[key].接收总强度_sum += d.接收总强度 || 0;
-            groupedData[key].通讯总强度_sum += d.通讯总强度 || 0;
-            groupedData[key].发送通道数_sum += d.发送通道数 || 0;
-            groupedData[key].接收通道数_sum += d.接收通道数 || 0;
-            groupedData[key].发送平均强度_sum += d.发送平均强度 || 0;
-            groupedData[key].接收平均强度_sum += d.接收平均强度 || 0;
-        groupedData[key].细胞接收平均强度_sum += d.细胞接收平均强度 || d['细胞接收平均强度'] || 0;
-        groupedData[key].细胞发送平均强度_sum += d.细胞发送平均强度 || d['细胞发送平均强度'] || 0;
-            groupedData[key].count++;
+        const groups = d3.group(allTotalData, row => row.neighbor);
+        return Array.from(groups, ([neighbor, rows]) => {
+            const sentCount = d3.sum(rows, row => row.sent_count);
+            const receivedCount = d3.sum(rows, row => row.received_count);
+            return {
+                neighbor,
+                sent_sum: d3.sum(rows, row => row.sent_sum),
+                received_sum: d3.sum(rows, row => row.received_sum),
+                total_sum: d3.sum(rows, row => row.total_sum),
+                sent_count: sentCount,
+                received_count: receivedCount,
+                sent_count_per_cell: sentCount / rows.length,
+                received_count_per_cell: receivedCount / rows.length,
+                sent_mean: d3.mean(rows, row => row.sent_mean || 0),
+                received_mean: d3.mean(rows, row => row.received_mean || 0),
+                received_per_cell: d3.mean(rows, row => row.received_per_cell || 0),
+                sent_per_cell: d3.mean(rows, row => row.sent_per_cell || 0)
+            };
         });
-
-        // 输出：强度/通道=和；平均强度=均值
-        return Object.values(groupedData).map(group => ({
-            邻居细胞: group.邻居细胞,
-            发送总强度: group.发送总强度_sum,
-            接收总强度: group.接收总强度_sum,
-            通讯总强度: group.通讯总强度_sum,
-            发送通道数: group.发送通道数_sum,
-            接收通道数: group.接收通道数_sum,
-            平均发送通道数: group.发送通道数_sum / Math.max(group.count, 1),
-            平均接收通道数: group.接收通道数_sum / Math.max(group.count, 1),
-            发送平均强度: group.发送平均强度_sum / Math.max(group.count, 1),
-        接收平均强度: group.接收平均强度_sum / Math.max(group.count, 1),
-        细胞接收平均强度: group.细胞接收平均强度_sum / Math.max(group.count, 1),
-        细胞发送平均强度: group.细胞发送平均强度_sum / Math.max(group.count, 1)
-        }));
     }
 
     processData(totalData, neighborCells) {
@@ -282,7 +251,7 @@ export class LineageChart {
         const totalCells = d3.sum(neighborCells, d => d.cell_num);
         const tempData = [];
         neighborCells.forEach(cellInfo => {
-            const commData = totalData.find(d => d.邻居细胞 === cellInfo.cell_type);
+            const commData = totalData.find(d => d.neighbor === cellInfo.cell_type);
             const proportion = totalCells > 0 ? cellInfo.cell_num / totalCells : 0;
 
             if (commData) {
@@ -297,15 +266,15 @@ export class LineageChart {
                     receiveExtension: 0,
                     sendIntensity: mVals.send,
                     receiveIntensity: mVals.receive,
-                    totalIntensity: commData.通讯总强度,
-                    sendChannels: commData.发送通道数,
-                    receiveChannels: commData.接收通道数,
-            avgSendChannels: commData.平均发送通道数,
-            avgReceiveChannels: commData.平均接收通道数,
-                    sendAvgIntensity: commData.发送平均强度,
-                    receiveAvgIntensity: commData.接收平均强度,
-                    perCellSend: commData.细胞发送平均强度,
-                    perCellReceive: commData.细胞接收平均强度,
+                    totalIntensity: commData.total_sum,
+                    sendChannels: commData.sent_count,
+                    receiveChannels: commData.received_count,
+                    avgSendChannels: commData.sent_count_per_cell,
+                    avgReceiveChannels: commData.received_count_per_cell,
+                    sendAvgIntensity: commData.sent_mean,
+                    receiveAvgIntensity: commData.received_mean,
+                    perCellSend: commData.sent_per_cell,
+                    perCellReceive: commData.received_per_cell,
                     color: this.getTypeColor(cellInfo.cell_type),
                     hasComm: true,
                 });
@@ -468,16 +437,16 @@ export class LineageChart {
     _mapCommValues(commData, mode) {
         switch (mode) {
             case '通道数':
-                return { send: commData.发送通道数, receive: commData.接收通道数 };
+                return { send: commData.sent_count, receive: commData.received_count };
             case '平均通道数':
-                return { send: (+commData.平均发送通道数) || 0, receive: (+commData.平均接收通道数) || 0 };
+                return { send: (+commData.sent_count_per_cell) || 0, receive: (+commData.received_count_per_cell) || 0 };
             case '平均通道强度':
-                return { send: commData.发送平均强度, receive: commData.接收平均强度 };
+                return { send: commData.sent_mean, receive: commData.received_mean };
             case '细胞接收强度':
-                return { send: commData.细胞发送平均强度 || 0, receive: commData.细胞接收平均强度 || 0 };
+                return { send: commData.sent_per_cell || 0, receive: commData.received_per_cell || 0 };
             case '总强度':
             default:
-                return { send: commData.发送总强度, receive: commData.接收总强度 };
+                return { send: commData.sent_sum, receive: commData.received_sum };
         }
     }
 
