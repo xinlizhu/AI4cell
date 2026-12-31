@@ -95,7 +95,7 @@ test('each L4 neighborhood matches the original radius rule with targets exclude
     }
 });
 
-test('merged glyph and channel normalization count overlapping neighborhoods once', async () => {
+test('merged glyph deduplicates neighbors and channel normalization counts only targets', async () => {
     const names = [17, 15, 7].map(id => 'Neural crest_1_' + id);
     const chart = Object.assign(Object.create(context.LineageChart.prototype), {
         detailedPaths: names, cellName: 'Neural crest', getTypeColor() {}, drawChart() {},
@@ -112,14 +112,14 @@ test('merged glyph and channel normalization count overlapping neighborhoods onc
     }
     const view = Object.create(context.ChannelView.prototype);
     const repeated = [...names, names[0]];
-    assert.equal(await view.getTotalCellCount(repeated), 2488 + 443);
+    assert.equal(await view.getTotalCellCount(repeated), 443);
     const { intensityMap } = await view.collectLassoChannelDataByType(
         [{ label: 'Neural crest', specificCells: repeated }], ['Brain'], 'send');
     const raw = d3.sum(names.flatMap(name => channelsByNode.get(name))
         .filter(r => r.interaction === 'IGF2_IGF1R' && r.neighbor === 'Brain' && r.direction === '发送'), r => +r.strength);
     assert.ok(raw > 0);
     assert.ok(Math.abs(intensityMap.get('IGF2_IGF1R_Brain').intensities['Neural crest_0']
-        - raw / 2931 * 10000) < 1e-10);
+        - raw / 443 * 10000) < 1e-10);
 });
 
 // Compare the actual heatmap pipeline with the source CSV's target-cell direction.
@@ -133,7 +133,7 @@ for (const count of [1, 2]) {
             const actual = await view.collectLassoChannelDataByType(descriptors, ['Brain'], direction);
             const expectedChannels = new Set();
 
-            cells.forEach((cell, index) => {
+            for (const [index, cell] of cells.entries()) {
                 const rows = channelsByNode.get(cell).filter(row => row.neighbor === 'Brain');
                 const selected = rows.filter(row => row.direction === csvDirection);
                 assert.ok(selected.length > 0);
@@ -141,8 +141,8 @@ for (const count of [1, 2]) {
                     selected.map(row => [row.interaction, row.strength]),
                     rows.filter(row => row.direction !== csvDirection).map(row => [row.interaction, row.strength])
                 );
-                const { targets, neighbors } = referenceNeighborhood(cell);
-                const totalCells = targets.length + neighbors.length;
+                const { targets } = referenceNeighborhood(cell);
+                assert.equal(await view.getTotalCellCount([cell]), targets.length);
                 const expected = d3.rollup(selected, group => d3.sum(group, row => +row.strength), row => row.interaction);
                 for (const [channel, intensity] of expected) {
                     const key = `${channel}_Brain`;
@@ -150,11 +150,11 @@ for (const count of [1, 2]) {
                     const result = actual.intensityMap.get(key);
                     const source = selected.find(row => row.interaction === channel);
                     assert.ok(result, `Missing ${key}`);
-                    assert.ok(Math.abs(result.intensities[`Neural crest_${index}`] - intensity / totalCells * 10000) < 1e-10);
+                    assert.ok(Math.abs(result.intensities[`Neural crest_${index}`] - intensity / targets.length * 10000) < 1e-10);
                     assert.equal(result.targetGene, source.target_gene);
                     assert.equal(result.neighborGene, source.neighbor_gene);
                 }
-            });
+            }
             assert.deepEqual([...actual.channels].sort(), [...expectedChannels].sort());
             assert.equal(actual.nodes.length, count);
         });

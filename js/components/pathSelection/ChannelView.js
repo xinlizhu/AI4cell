@@ -587,10 +587,10 @@ export class ChannelView {
                 currentCellSubTypes = await this.getSubTypes(currentCellName);
             }
 
-            // 获取当前细胞类型的总细胞数
+            // 获取去重后的目标细胞数，不计入邻居
             const totalCellCount = await this.getTotalCellCount(currentCellSubTypes);
 
-            // 读取并合并数据，传入细胞总数用于计算平均强度
+            // 读取并合并数据，传入目标细胞数用于计算平均强度
             const mergedData = await this.loadAndMergeChannelData(currentCellSubTypes, neighborCellName, totalCellCount);
 
             // 直接显示热图（不使用列表展示）
@@ -606,8 +606,8 @@ export class ChannelView {
     }
 
     async getTotalCellCount(subTypes) {
-        const { totalCount } = await cellLocation.getNeighborhood(subTypes);
-        return Math.max(totalCount, 1);
+        const { targetCount } = await cellLocation.getNeighborhood(subTypes);
+        return Math.max(targetCount, 1);
     }
 
     async loadAndMergeChannelData(subTypes, targetCellName, totalCellCount = 1) {
@@ -659,7 +659,7 @@ export class ChannelView {
         // 计算平均强度并分离发送和接收数据
         const processedData = Array.from(channelMap.values()).map(item => ({
             ...item,
-            // 将总强度除以细胞总数得到平均强度，乘以10000提高可读性
+            // 将总强度除以目标细胞数得到平均强度，乘以10000提高可读性
             averageIntensity: (item.intensity / totalCellCount) * 10000,
             originalIntensity: item.intensity, // 保留原始强度用于tooltip显示
             totalCellCount: totalCellCount
@@ -756,7 +756,7 @@ export class ChannelView {
                 
                 console.log(`SubTypes for ${nodeId}:`, subTypes);
                 
-                // 获取细胞总数
+                // 获取目标细胞数
                 const totalCellCount = await this.getTotalCellCount(subTypes);
                 
                 // 为每个邻居细胞收集通道数据
@@ -1387,7 +1387,7 @@ export class ChannelView {
                 
                 console.log(`SubTypes for ${nodeId}:`, subTypes);
                 
-                // 获取细胞总数
+                // 获取目标细胞数
                 const totalCellCount = await this.getTotalCellCount(subTypes);
                 
                 // 为每个邻居细胞收集通道数据
